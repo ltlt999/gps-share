@@ -30,7 +30,6 @@ import java.util.List;
 
 public class LogFragment extends Fragment implements LogBus.Listener {
 
-    /** 日志筛选类别：普通（连接与状态）/ 卫星（GSV、GSA）/ 数据（其它原始语句）。 */
     private enum Filter { NORMAL, SATELLITE, DATA, ALL }
 
     private RecyclerView listView;

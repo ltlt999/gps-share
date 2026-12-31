@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-/** 设置持久化。 */
 public final class Prefs {
 
     public static final String DEFAULT_SERVICE_NAME = "GPS共享";
@@ -23,13 +22,9 @@ public final class Prefs {
     public static final int MIN_RATE_HZ = 1;
     public static final long DEFAULT_STALE_MILLIS = 5000L;
     public static final float DEFAULT_HDOP = 1.0f;
-    /** 开机自启默认关闭：用户不开启就不自动运行。 */
     public static final boolean DEFAULT_AUTO_START = false;
-    /** WiFi 通道默认端口：NMEA over TCP 的行业惯例端口。 */
     public static final int DEFAULT_WIFI_PORT = 10110;
-    /** 接收端默认连接端口，与发送端默认值一致。 */
     public static final int DEFAULT_SERVER_PORT = DEFAULT_WIFI_PORT;
-    /** 服务发现默认端口。 */
     public static final int DEFAULT_DISCOVERY_PORT = 10111;
     public static final int MIN_PORT = 1024;
     public static final int MAX_PORT = 65535;
@@ -52,7 +47,6 @@ public final class Prefs {
     private static final String KEY_ROLE = "role";
     private static final String KEY_LAST_SERVER_HOST = "last_server_host";
     private static final String KEY_LAST_SERVER_PORT = "last_server_port";
-    /** 接收端用蓝牙时要连的那台发送端；与发送端「主动连接」用的 KEY_LAST_MAC 分开存。 */
     private static final String KEY_RECEIVE_MAC = "receive_device_mac";
     private static final String KEY_SATELLITE_ONLY_ACTIVE = "satellite_only_active";
     private static final String KEY_SERVICE_WANTED = "service_wanted";
@@ -143,7 +137,6 @@ public final class Prefs {
                 try {
                     result.add(NmeaSentenceType.valueOf(token));
                 } catch (IllegalArgumentException ignored) {
-                    // 忽略未知值
                 }
             }
         }
@@ -179,7 +172,6 @@ public final class Prefs {
         prefs.edit().putString(KEY_LAST_MAC, mac).apply();
     }
 
-    /** 开机是否自动开始传输，默认关闭。 */
     public boolean isAutoStartOnBoot() {
         return prefs.getBoolean(KEY_AUTO_START, DEFAULT_AUTO_START);
     }
@@ -241,7 +233,6 @@ public final class Prefs {
         prefs.edit().putString(KEY_ROLE, (value == null ? Role.SHARE : value).name()).apply();
     }
 
-    /** 上次连接的接收端服务器地址；没有则返回空串。 */
     public String getLastServerHost() {
         String host = prefs.getString(KEY_LAST_SERVER_HOST, "");
         return host == null ? "" : host.trim();
@@ -260,7 +251,6 @@ public final class Prefs {
         prefs.edit().putInt(KEY_LAST_SERVER_PORT, clampInt(MIN_PORT, MAX_PORT, value)).apply();
     }
 
-    /** 接收端用蓝牙时要连的发送端 MAC；没有则返回空串。 */
     public String getReceiveDeviceMac() {
         String mac = prefs.getString(KEY_RECEIVE_MAC, "");
         return mac == null ? "" : mac.trim();
@@ -270,12 +260,6 @@ public final class Prefs {
         prefs.edit().putString(KEY_RECEIVE_MAC, value == null ? "" : value.trim()).apply();
     }
 
-    /**
-     * 卫星明细是否只显示「有信号」的（在用 或 信噪比 &gt; 0）。
-     *
-     * 默认关：默认展示全部，让用户知道总共看到了多少颗；想只看有用的
-     * 再自己打开。
-     */
     public boolean isSatelliteOnlyActive() {
         return prefs.getBoolean(KEY_SATELLITE_ONLY_ACTIVE, false);
     }
@@ -284,13 +268,6 @@ public final class Prefs {
         prefs.edit().putBoolean(KEY_SATELLITE_ONLY_ACTIVE, value).apply();
     }
 
-    /**
-     * 「用户希望服务在跑」的持久化标记。
-     *
-     * 与内存里的运行状态不同：它要跨进程存活。服务被系统回收、进程重建
-     * 之后，看门狗靠它判断「该不该把服务拉回来」——用户主动停止时会清掉，
-     * 因此不会出现「停了又被拉起来」。
-     */
     public boolean isServiceWanted() {
         return prefs.getBoolean(KEY_SERVICE_WANTED, false);
     }

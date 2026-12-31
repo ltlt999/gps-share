@@ -14,10 +14,8 @@ import com.gpsbt.transfer.net.ServerTable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 发现的发送端列表；点一下即连。 */
 public class ServerAdapter extends RecyclerView.Adapter<ServerAdapter.ServerViewHolder> {
 
-    /** 选中回调。 */
     public interface OnServerSelected {
         void onSelected(ServerTable.Server server);
     }

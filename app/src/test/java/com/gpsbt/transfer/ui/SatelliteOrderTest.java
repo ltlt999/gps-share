@@ -28,8 +28,8 @@ public class SatelliteOrderTest {
     @Test
     public void usedSatellitesComeFirst() {
         List<SatelliteRadarView.Sat> list = new ArrayList<>();
-        list.add(sat(1, 45, false));   // 信噪比最高但没在用
-        list.add(sat(2, 20, true));    // 在用的信号更弱
+        list.add(sat(1, 45, false));
+        list.add(sat(2, 20, true));
         list.add(sat(3, 30, true));
 
         SatelliteOrder.sort(list);
@@ -60,7 +60,6 @@ public class SatelliteOrderTest {
 
         SatelliteOrder.sort(list);
 
-        // 稳定排序：完全相同时不能因为每次刷新就重新洗牌
         assertEquals(java.util.Arrays.asList(10, 11, 12), prnsOf(list));
     }
 

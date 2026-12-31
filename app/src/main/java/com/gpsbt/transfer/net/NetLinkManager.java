@@ -15,23 +15,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
 
-/**
- * WiFi / TCP 服务端通道：实现 {@link Link}，多对端。
- *
- * 与蓝牙实现的差异（均为有意为之）：
- * - {@code write()} **永不抛 IOException**——单个接收端写失败由注册表静默剔除，
- *   发送循环不应因此停掉服务；
- * - {@code stop()} 幂等，重复调用不再触发回调；
- * - 所有 Listener 回调统一经 Handler 投递到主线程。
- */
 public final class NetLinkManager implements Link {
 
     private static final int READ_BUFFER = 256;
-    /**
-     * 接收端硬关机（拔电 / 崩溃）时 TCP 不会发 FIN 或 RST，服务器读线程会一直
-     * 阻塞、内核要 15 分钟才放弃重传——对端就成了「在线列表里下不掉的幽灵」。
-     * 接收端每 5 秒回一次心跳，这里据此把超时没心跳的连接扫掉。
-     */
     private static final long PEER_IDLE_TIMEOUT_MILLIS = 20000L;
     private static final long SWEEP_INTERVAL_MILLIS = 5000L;
 
@@ -42,7 +28,6 @@ public final class NetLinkManager implements Link {
 
     private volatile boolean stopping;
     private volatile boolean started;
-    /** accept 线程写、stop() 读，跨线程故 volatile。 */
     private volatile ServerSocket server;
     private Thread acceptThread;
     private Thread sweepThread;
@@ -72,17 +57,10 @@ public final class NetLinkManager implements Link {
                 sweepLoop();
             }
         }, "net-sweep");
-        // 守护线程：stop() 后最多睡一个扫描周期就退出，不必等它自然结束
         sweepThread.setDaemon(true);
         sweepThread.start();
     }
 
-    /**
-     * 扫掉「已经死了但 TCP 没告诉我们」的接收端。
-     *
-     * 只对发过心跳的对端生效（lastReceivedAt > 0）。从不发数据的对端——例如 PC
-     * 上只读的串口工具——保持原有行为：靠 FIN/RST 或写失败来判定断开，不会被误踢。
-     */
     private void sweepLoop() {
         while (!stopping) {
             try {
@@ -105,7 +83,6 @@ public final class NetLinkManager implements Link {
         }
     }
 
-    /** 幂等：重复调用不做事，也不再触发回调。 */
     @Override
     public void stop() {
         if (!started) {
@@ -118,10 +95,6 @@ public final class NetLinkManager implements Link {
         postState(Link.State.IDLE, "WiFi 服务已关闭");
     }
 
-    /**
-     * 广播给所有接收端。**永不抛异常**——单个客户端失败由注册表处理。
-     * 接口声明了 throws IOException，但本实现不需要；保留声明是为了满足接口契约。
-     */
     @Override
     public void write(byte[] data) {
         registry.broadcast(data);
@@ -132,26 +105,19 @@ public final class NetLinkManager implements Link {
         return !registry.isEmpty();
     }
 
-    /** 断开所有接收端，继续监听等待重连。每个被断开的对端都会回调 onPeerLeft。 */
     @Override
     public void resetConnection() {
         List<PeerRegistry.Client> dropped = registry.snapshot();
         registry.closeAll();
-        // 必须逐个回调：否则状态层的对端列表会留下永远不会消失的幽灵条目
         for (PeerRegistry.Client client : dropped) {
             postPeerLeft(client.address());
         }
     }
 
-    /** 当前监听端口。 */
     public int port() {
         return port;
     }
 
-    /**
-     * 投递一次 onPeerLeft。停止过程中不再回调——`stop()` 已经清了状态，
-     * 此时再报「接收端断开」会污染停止后的界面。
-     */
     private void postPeerLeft(final String address) {
         final Peer peer = new Peer(address, address, 0L);
         main.post(new Runnable() {
@@ -165,7 +131,6 @@ public final class NetLinkManager implements Link {
         });
     }
 
-    // ---------- accept ----------
 
     private void acceptLoop() {
         try {
@@ -209,7 +174,6 @@ public final class NetLinkManager implements Link {
         if (!client.openStreams()) {
             return;
         }
-        // 取流期间可能已经 stop()，再确认一次
         if (stopping) {
             closeQuietly(socket);
             return;
@@ -227,8 +191,6 @@ public final class NetLinkManager implements Link {
             }
         });
         LogBus.get().log(LogBus.Level.INFO, "WiFi 接收端接入：" + label);
-        // 读线程最后启动：保证 onPeerJoined 先入主线程队列，
-        // 否则对端秒断时会出现「先报断开、后报接入」的颠倒回调
         client.startReader();
     }
 
@@ -239,7 +201,6 @@ public final class NetLinkManager implements Link {
             try {
                 socket.close();
             } catch (IOException ignored) {
-                // 忽略关闭异常
             }
         }
     }
@@ -251,11 +212,9 @@ public final class NetLinkManager implements Link {
         try {
             socket.close();
         } catch (IOException ignored) {
-            // 忽略关闭异常
         }
     }
 
-    // ---------- 回调 ----------
 
     private void postState(final Link.State state, final String message) {
         main.post(new Runnable() {
@@ -270,7 +229,6 @@ public final class NetLinkManager implements Link {
         listener.onState(state, message);
     }
 
-    /** 一个 TCP 接收端。读线程检测到 EOF / 异常即判定对端断开。 */
     private final class TcpClient implements PeerRegistry.Client {
 
         private final Socket socket;
@@ -279,7 +237,6 @@ public final class NetLinkManager implements Link {
         private InputStream in;
         private Thread reader;
         private volatile boolean alive = true;
-        /** 最后一次收到该客户端任何字节的时刻；0 表示从未收到过（不做超时判断）。 */
         private volatile long lastReceivedAt;
 
         TcpClient(Socket socket, String address) {
@@ -297,7 +254,6 @@ public final class NetLinkManager implements Link {
             return lastReceivedAt;
         }
 
-        /** 只取流，不起读线程——由 attach() 决定何时启动，以固定回调顺序。 */
         boolean openStreams() {
             try {
                 out = socket.getOutputStream();
@@ -351,12 +307,9 @@ public final class NetLinkManager implements Link {
                 if (length < 0) {
                     break;
                 }
-                // 内容本身忽略，但「收到了」这件事要记下来：接收端靠它回心跳，
-                // 我们靠它判断对端是不是还活着（硬关机时 TCP 不会发 FIN）
                 lastReceivedAt = System.currentTimeMillis();
             }
             if (!alive || stopping) {
-                // 已经关过了（close()/closeAll），或服务正在停止——都不该再回调
                 return;
             }
             alive = false;

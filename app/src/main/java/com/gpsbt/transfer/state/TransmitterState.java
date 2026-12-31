@@ -11,15 +11,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** 全局 UI 状态中心：后台写、UI 读，监听回调切到主线程。 */
 public final class TransmitterState {
 
     public enum Phase { IDLE, RUNNING }
 
-    /** 连接状态。枚举顺序与 `link.Link.State` 一致。 */
     public enum Bt { IDLE, WAITING, CONNECTING, CONNECTED, FAILED, DISCONNECTED }
 
-    /** 连接方式。枚举顺序与 `bt.ConnectionMode` 一致。 */
     public enum Mode { SERVER, CLIENT }
 
     public static final class Device {
@@ -53,7 +50,6 @@ public final class TransmitterState {
         }
     }
 
-    /** 定位快照（UI 展示用，字段可被后台线程更新）。 */
     public static final class Fix {
         public volatile boolean valid;
         public volatile int satellitesInView;
@@ -65,9 +61,7 @@ public final class TransmitterState {
         public volatile double bearingDeg;
         public volatile float accuracyM = Float.NaN;
         public volatile long fixAt;
-        /** 数据来源的线上拼写：GPS / NET / NONE。 */
         public volatile String source = "";
-        /** 本次解算的年龄（毫秒）；-1 = 还没算出来。 */
         public volatile long ageMillis = -1L;
     }
 
@@ -79,7 +73,6 @@ public final class TransmitterState {
         void execute(Runnable command);
     }
 
-    /** 同步执行，单元测初始。 */
     public static final class DirectExecutor implements CallbackExecutor {
         @Override
         public void execute(Runnable command) {
@@ -87,7 +80,6 @@ public final class TransmitterState {
         }
     }
 
-    /** 切到主线程。 */
     public static final class MainThreadExecutor implements CallbackExecutor {
         private final Handler handler;
 
@@ -115,12 +107,6 @@ public final class TransmitterState {
     private volatile Mode mode = Mode.SERVER;
     private volatile List<Peer> peers = Collections.emptyList();
     private volatile Device pendingDevice;
-    /**
-     * 界面发现到的发送端地址，供接收服务重连时当候选。
-     *
-     * 由界面发布（服务发现监听器在 Fragment 里），服务读取——接收端网段
-     * 变了以后靠这个能直接找到新地址，不必等用户手点。
-     */
     private volatile List<String> discoveredHosts = Collections.emptyList();
     private volatile String serviceName = "";
     private volatile String uuid = "";
@@ -147,7 +133,6 @@ public final class TransmitterState {
         return local;
     }
 
-    /** 仅供单元测试注入。 */
     TransmitterState(CallbackExecutor injected) {
         this.executor = injected;
     }
@@ -186,10 +171,6 @@ public final class TransmitterState {
         return peers;
     }
 
-    /**
-     * 派生值：第一个对端。蓝牙恒为单对端，因此等价于「已连接的设备」。
-     * 多对端场景请改用 {@link #peers()}。
-     */
     public Device connectedDevice() {
         List<Peer> snapshot = peers;
         if (snapshot.isEmpty()) {
@@ -257,12 +238,10 @@ public final class TransmitterState {
         notifyListeners();
     }
 
-    /** 界面发现到的发送端地址。 */
     public List<String> discoveredHosts() {
         return discoveredHosts;
     }
 
-    /** 只在真的变了时才通知，避免每 500 毫秒的发现轮询把界面刷个不停。 */
     public void setDiscoveredHosts(List<String> value) {
         List<String> next = value == null
                 ? Collections.<String>emptyList()
@@ -274,7 +253,6 @@ public final class TransmitterState {
         notifyListeners();
     }
 
-    /** 追加一个对端；已存在（地址相同）则忽略。 */
     public void addPeer(Peer peer) {
         if (peer == null) {
             return;
@@ -286,7 +264,6 @@ public final class TransmitterState {
         setPeers(next);
     }
 
-    /** 移除一个对端；不存在则不做任何通知。 */
     public void removePeer(Peer peer) {
         if (peer == null) {
             return;

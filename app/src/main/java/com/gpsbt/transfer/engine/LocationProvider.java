@@ -21,7 +21,6 @@ import com.gpsbt.transfer.nmea.NmeaInput;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 封装 LocationManager 与卫星状态，输出与框架无关的 NmeaInput。 */
 public final class LocationProvider {
 
     public interface Callback {
@@ -38,7 +37,6 @@ public final class LocationProvider {
     };
     private static final String[] GPS_ONLY = { LocationManager.GPS_PROVIDER };
 
-    /** 距最近一次 GPS 定位超过该时长，即启用网络定位兜底。 */
     static final long GPS_FALLBACK_AFTER_MS = 10000L;
 
     private final Context context;
@@ -49,7 +47,6 @@ public final class LocationProvider {
     private final List<NmeaInput.Sat> satellites = new ArrayList<>();
     private int usedCount;
 
-    // GPS 优先 / 网络兜底状态
     private long startedAtMillis;
     private long lastGpsFixAt;
     private boolean fallbackActive;
@@ -65,7 +62,6 @@ public final class LocationProvider {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    // 权限在进入循环前已由 hasPermission(context) 显式校验，失败即提前返回
     @SuppressLint("MissingPermission")
     public void start(boolean allowNetwork, int minTimeMillis, Callback callback) {
         this.callback = callback;
@@ -99,7 +95,6 @@ public final class LocationProvider {
         startedAtMillis = System.currentTimeMillis();
         lastGpsFixAt = 0;
         fallbackActive = false;
-        // minSdk 24，GnssStatus.Callback 始终可用
         if (locationManager.getProvider(LocationManager.GPS_PROVIDER) != null) {
             locationManager.registerGnssStatusCallback(
                     gnssCallback, new Handler(Looper.getMainLooper()));
@@ -131,7 +126,6 @@ public final class LocationProvider {
             }
             long now = System.currentTimeMillis();
             if (LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
-                // GPS 永远优先；恢复时自动退出兜底
                 lastGpsFixAt = now;
                 if (fallbackActive) {
                     fallbackActive = false;
@@ -140,7 +134,6 @@ public final class LocationProvider {
                 current.onFix(toInput(location, NmeaInput.Source.GPS));
                 return;
             }
-            // 网络定位（WiFi/基站）：仅在 GPS 迟迟无定位时兜底发出
             if (!shouldEmitNetworkFix(lastGpsFixAt, startedAtMillis, now, GPS_FALLBACK_AFTER_MS)) {
                 return;
             }
@@ -160,7 +153,6 @@ public final class LocationProvider {
         }
     };
 
-    /** 网络定位兜底决策：以最近一次 GPS 定位（或启动时刻）为锚点，超过时限即兜底。 */
     static boolean shouldEmitNetworkFix(long lastGpsFixAt, long startedAtMillis,
                                         long nowMillis, long fallbackAfterMs) {
         long anchor = lastGpsFixAt != 0 ? lastGpsFixAt : startedAtMillis;
@@ -194,7 +186,6 @@ public final class LocationProvider {
         }
     };
 
-    /** Android GnssStatus 星座类型 → NMEA talker。GPS/SBAS 返回 GP，未知返回 null 由编号推断。 */
     static String talkerOfConstellation(int constellationType) {
         switch (constellationType) {
             case GnssStatus.CONSTELLATION_GLONASS:
@@ -215,12 +206,6 @@ public final class LocationProvider {
         }
     }
 
-    /**
-     * 把 Android Location 转成 NmeaInput。source 由调用方按 provider 判定。
-     *
-     * @param location 系统给的定位结果
-     * @param source 数据来源：卫星定位 / 网络定位；null 按「无」处理
-     */
     public static NmeaInput toInput(Location location, NmeaInput.Source source) {
         NmeaInput input = new NmeaInput();
         input.valid = true;
@@ -241,26 +226,9 @@ public final class LocationProvider {
         return input;
     }
 
-    /**
-     * 把定位的原始量填进快照。<b>纯逻辑，不碰 Android 框架</b>，所以可单测 ——
-     * 单元测试里的 {@code android.location.Location} 是空壳桩，{@code getTime()} 恒为 0，
-     * 什么也断言不了。
-     *
-     * @param fixTimeMillis 真实解算时刻（{@code location.getTime()}）；&lt;= 0 表示取不到，
-     *     退回 {@code nowMillis}
-     * @param elapsedRealtimeNanos 解算时刻对应的 uptime；&lt;= 0 表示取不到，
-     *     年龄计算会退回墙上时钟
-     * @param accuracyM 水平精度；NaN 表示未知
-     * @param verticalAccuracyM 垂直精度；NaN 表示未知
-     * @param speedAccuracyMps 速度精度；NaN 表示未知
-     * @param bearingAccuracyDeg 航向精度；NaN 表示未知
-     * @param nowMillis 当前墙上时钟，仅在解算时刻取不到时用作兜底
-     */
     static void applyFixMetadata(NmeaInput input, long fixTimeMillis, long elapsedRealtimeNanos,
                                  float accuracyM, float verticalAccuracyM, float speedAccuracyMps,
                                  float bearingAccuracyDeg, long nowMillis) {
-        // 真实解算时刻。v1.6.2 用的是「当前时刻」，于是接收端无从知道
-        // 这个位置是什么时候测的 —— 解算年龄在协议里根本没法传。
         input.utcMillis = fixTimeMillis > 0L ? fixTimeMillis : nowMillis;
         input.fixElapsedRealtimeNanos = elapsedRealtimeNanos;
         input.accuracyM = accuracyM;
@@ -269,12 +237,6 @@ public final class LocationProvider {
         input.bearingAccuracyDeg = bearingAccuracyDeg;
     }
 
-    /**
-     * 垂直精度：API 26 起才有；更低的系统上没有这个概念，返回 NaN（未知）。
-     *
-     * <p>系统版本单独作为参数：单测里 {@code Build.VERSION.SDK_INT} 恒为 0，
-     * 直接读它就分不出「版本低」和「系统没给垂直精度」这两种情况。
-     */
     static float verticalAccuracy(Location location, int sdkInt) {
         if (sdkInt < Build.VERSION_CODES.O) {
             return Float.NaN;
@@ -282,12 +244,10 @@ public final class LocationProvider {
         return location.hasVerticalAccuracy() ? location.getVerticalAccuracyMeters() : Float.NaN;
     }
 
-    /** 垂直精度：API 26 起才有；更低的系统上没有这个概念，返回 NaN（未知）。 */
     static float verticalAccuracy(Location location) {
         return verticalAccuracy(location, Build.VERSION.SDK_INT);
     }
 
-    /** 速度精度（米/秒）：API 26 起才有；更低的系统上返回 NaN（未知）。 */
     static float speedAccuracy(Location location, int sdkInt) {
         if (sdkInt < Build.VERSION_CODES.O) {
             return Float.NaN;
@@ -295,12 +255,10 @@ public final class LocationProvider {
         return location.hasSpeedAccuracy() ? location.getSpeedAccuracyMetersPerSecond() : Float.NaN;
     }
 
-    /** 速度精度（米/秒）：API 26 起才有；更低的系统上返回 NaN（未知）。 */
     static float speedAccuracy(Location location) {
         return speedAccuracy(location, Build.VERSION.SDK_INT);
     }
 
-    /** 航向精度（度）：API 26 起才有；更低的系统上返回 NaN（未知）。 */
     static float bearingAccuracy(Location location, int sdkInt) {
         if (sdkInt < Build.VERSION_CODES.O) {
             return Float.NaN;
@@ -308,12 +266,10 @@ public final class LocationProvider {
         return location.hasBearingAccuracy() ? location.getBearingAccuracyDegrees() : Float.NaN;
     }
 
-    /** 航向精度（度）：API 26 起才有；更低的系统上返回 NaN（未知）。 */
     static float bearingAccuracy(Location location) {
         return bearingAccuracy(location, Build.VERSION.SDK_INT);
     }
 
-    /** 取最近一次卫星快照并对定位快照补齐卫星字段。 */
     public NmeaInput withSatellites(NmeaInput input) {
         synchronized (satellites) {
             input.clearSats();

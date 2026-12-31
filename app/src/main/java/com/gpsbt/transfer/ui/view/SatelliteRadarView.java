@@ -14,7 +14,6 @@ import com.gpsbt.transfer.R;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 卫星天空雷达：同心圆表示仰角，卫星按方位/仰角定位，柱高表示信噪比。 */
 public class SatelliteRadarView extends View {
 
     public static final class Sat {
@@ -23,7 +22,6 @@ public class SatelliteRadarView extends View {
         public final int azimuthDeg;
         public final int snr;
         public final boolean used;
-        /** 星座 talker（GP/BD/GL/GA/GQ/GI），用于在明细里显示对应国旗；可能为 null。 */
         public final String talker;
 
         public Sat(int prn, int elevationDeg, int azimuthDeg, int snr, boolean used) {

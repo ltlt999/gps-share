@@ -13,7 +13,6 @@ import java.util.List;
 
 public class PeerRegistryTest {
 
-    /** 记录写入内容的假客户端；可设成写入失败、写入抛非受检异常、或关闭失败。 */
     private static final class FakeClient implements PeerRegistry.Client {
         final String address;
         final List<String> written = new ArrayList<>();
@@ -97,7 +96,6 @@ public class PeerRegistryTest {
         registry.add(dead);
         registry.add(alive);
 
-        // 关键契约：广播不抛异常，失败的对端被静默剔除
         registry.broadcast("x".getBytes());
 
         assertEquals(1, registry.size());
@@ -138,7 +136,6 @@ public class PeerRegistryTest {
     public void broadcastWithNoClientsIsANoOp() {
         PeerRegistry registry = new PeerRegistry();
 
-        // 没有接收端时广播不能抛异常——发送循环每秒都在调用它
         registry.broadcast("x".getBytes());
 
         assertTrue(registry.isEmpty());
@@ -153,7 +150,6 @@ public class PeerRegistryTest {
         registry.add(broken);
         registry.add(alive);
 
-        // 「广播永不抛」是硬契约，非受检异常同样必须被隔离
         registry.broadcast("x".getBytes());
 
         assertEquals(1, registry.size());
@@ -171,12 +167,10 @@ public class PeerRegistryTest {
         registry.add(broken);
         registry.add(alive);
 
-        // 坏客户端关闭时抛异常，不应影响广播的其余部分
         registry.broadcast("x".getBytes());
         assertEquals(1, registry.size());
         assertEquals(1, alive.written.size());
 
-        // closeAll 同样：一个客户端关闭失败不能拖累其余，也不能留下未清空的集合
         registry.closeAll();
         assertTrue(alive.closed);
         assertTrue(registry.isEmpty());

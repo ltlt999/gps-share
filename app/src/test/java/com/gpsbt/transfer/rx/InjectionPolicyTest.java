@@ -91,7 +91,6 @@ public class InjectionPolicyTest {
 
     @Test
     public void unknownAccuracyIsAccepted() {
-        // 精度未知不是精度非法：没有 ACC 的帧照样能注入
         NmeaInput in = fix(1L, 100L);
         in.accuracyM = Float.NaN;
         assertEquals(InjectionPolicy.Decision.INJECT, policy.decide(in));
@@ -111,8 +110,6 @@ public class InjectionPolicyTest {
 
     @Test
     public void senderRestartIsAccepted() {
-        // 发送端重启后 SEQ 归 1：判定用「不同」而不是「更大」，
-        // 否则重启后的新位置会被当成重复而丢掉
         policy.decide(fix(57L, 100L));
         assertEquals(InjectionPolicy.Decision.INJECT, policy.decide(fix(1L, 100L)));
     }
@@ -126,9 +123,6 @@ public class InjectionPolicyTest {
 
     @Test
     public void satelliteSnapshotDoesNotConsumeIdentity() {
-        // 卫星快照与位置快照是同一个解算，身份相同。
-        // 若卫星快照先把身份吃掉，随后到达的位置快照就会被判成重复 ——
-        // 关掉 RMC 语句时（位置拖到下一帧开头才发布）位置将永远注入不了。
         NmeaInput sat = fix(1L, 100L);
         sat.withSatellites = true;
         assertEquals(InjectionPolicy.Decision.SATELLITES_ONLY, policy.decide(sat));
@@ -163,10 +157,7 @@ public class InjectionPolicyTest {
         NmeaInput in = fix(1L, 842L);
         InjectionPolicy.Payload p = InjectionPolicy.payloadOf(in, 1_700_000_000_000L, 0L);
 
-        // 拿不到本机 uptime 时不能瞎填一个负值：负的 uptime 会让平台
-        // 算出的年龄变成负数，比不设还糟
         assertEquals(0L, p.elapsedRealtimeNanos);
-        // 墙上时钟照常减
         assertEquals(1_699_999_999_158L, p.timeMillis);
     }
 

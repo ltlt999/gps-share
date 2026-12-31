@@ -77,7 +77,6 @@ public class TransmitterStateTest {
         state.addPeer(tablet);
 
         assertEquals(2, state.peers().size());
-        // connectedDevice 是派生值：单对端时等于那一个，多对端时取第一个
         assertEquals("车机", state.connectedDevice().name);
 
         state.removePeer(car);

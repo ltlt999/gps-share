@@ -15,12 +15,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 周期性向本机各网卡的广播地址发送 UDP 信标，供接收端自动发现。
- *
- * 只发 255.255.255.255 是不够的：默认路由可能把广播带到移动数据网卡上。
- * 因此按网卡逐个算广播地址发送，确保信标从热点网卡出去。
- */
 public final class DiscoveryBroadcaster {
 
     private static final long INTERVAL_SECONDS = 1L;
@@ -50,7 +44,6 @@ public final class DiscoveryBroadcaster {
         }, 0L, INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
-    /** 幂等：重复调用不做事。 */
     public void stop() {
         ScheduledExecutorService current = scheduler;
         scheduler = null;
@@ -70,7 +63,6 @@ public final class DiscoveryBroadcaster {
                 try {
                     socket.send(new DatagramPacket(payload, payload.length, target, udpPort));
                 } catch (IOException ignored) {
-                    // 某个网卡发不出去不影响其它网卡
                 }
             }
         } catch (IOException e) {
@@ -102,7 +94,6 @@ public final class DiscoveryBroadcaster {
             }
             targets.add(InetAddress.getByName("255.255.255.255"));
         } catch (Exception ignored) {
-            // 枚举失败时至少还有兜底广播地址
         }
         return targets;
     }

@@ -17,7 +17,6 @@ import androidx.core.content.ContextCompat;
 
 import com.gpsbt.transfer.R;
 
-/** 圆形脉冲主按钮：未启动为青色呼吸光环，传输中为橙色扩散波纹。 */
 public class PulseButtonView extends View {
 
     public enum State { IDLE, RUNNING }

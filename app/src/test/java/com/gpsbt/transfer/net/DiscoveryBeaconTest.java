@@ -64,7 +64,6 @@ public class DiscoveryBeaconTest {
         byte[] padded = new byte[data.length + 8];
         System.arraycopy(data, 0, padded, 0, data.length);
 
-        // 只解析前 data.length 字节，尾部垃圾不应影响结果
         DiscoveryBeacon.Info info = DiscoveryBeacon.decode(padded, data.length);
 
         assertNotNull(info);

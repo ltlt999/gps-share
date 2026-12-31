@@ -31,7 +31,6 @@ public class NmeaInputTest {
         assertEquals(15f, copy.bearingAccuracyDeg, 0.001f);
         assertEquals(NmeaInput.Source.NET, copy.source);
         assertTrue(copy.withSatellites);
-        // 既有字段同样要跟着复制
         assertTrue(copy.valid);
         assertEquals(1_700_000_000_000L, copy.utcMillis);
     }
@@ -41,7 +40,6 @@ public class NmeaInputTest {
         NmeaInput in = new NmeaInput();
         in.fixElapsedRealtimeNanos = 10_000_000_000L;
         in.utcMillis = 1_700_000_000_000L;
-        // uptime 差 842 ms → 年龄 842；墙上时钟会给出完全不同的值
         assertEquals(842L, in.computeAgeMillis(10_842_000_000L, 9_999_999_999L));
     }
 
@@ -62,7 +60,7 @@ public class NmeaInputTest {
     @Test
     public void ageFallsBackToWallClockWhenUptimeWentBackwards() {
         NmeaInput in = new NmeaInput();
-        in.fixElapsedRealtimeNanos = 5_000_000_000L;   // now 反而更早
+        in.fixElapsedRealtimeNanos = 5_000_000_000L;
         in.utcMillis = 1_700_000_000_000L;
         assertEquals(1500L, in.computeAgeMillis(999_000_000L, 1_700_000_001_500L));
     }
@@ -70,10 +68,8 @@ public class NmeaInputTest {
     @Test
     public void ageIgnoresUptimeWhenFixUptimeMissing() {
         NmeaInput in = new NmeaInput();
-        in.fixElapsedRealtimeNanos = 0L;          // 该次解算没填 fix 的 uptime
+        in.fixElapsedRealtimeNanos = 0L;
         in.utcMillis = 1_700_000_000_000L;
-        // now 有 uptime（259.2e9 ns ≈ 开机 4.3 分钟），但 fix 的 uptime 缺失 → 必须走墙上时钟。
-        // 若守卫漏掉 fixElapsedRealtimeNanos > 0，这里会算出 259200 ms（≈ 72 倍于真实年龄）
         assertEquals(1500L, in.computeAgeMillis(259_200_000_000L, 1_700_000_001_500L));
     }
 

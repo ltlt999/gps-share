@@ -18,7 +18,6 @@
         android:layout_height="260dp"
         android:layout_marginBottom="12dp" />
 
-    <!-- 标题 + 只看有信号的开关 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -42,7 +41,6 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 表头：列宽必须与 item_satellite.xml 保持一致，否则数值对不上标题 -->
     <LinearLayout
         android:id="@+id/satellite_header"
         android:layout_width="match_parent"

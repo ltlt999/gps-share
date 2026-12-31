@@ -62,7 +62,6 @@ public class SatelliteFragment extends Fragment implements TransmitterState.List
         adapter = new SatelliteAdapter(data);
         listView.setAdapter(adapter);
 
-        // 先设初值再挂监听：setChecked 会触发回调，顺序反了会白写一次 Prefs
         swOnlyActive.setChecked(prefs.isSatelliteOnlyActive());
         swOnlyActive.setOnCheckedChangeListener(new MaterialSwitch.OnCheckedChangeListener() {
             @Override
@@ -95,7 +94,6 @@ public class SatelliteFragment extends Fragment implements TransmitterState.List
         List<SatelliteRadarView.Sat> all = state.phase() == TransmitterState.Phase.RUNNING
                 ? new ArrayList<>(state.satellites())
                 : new ArrayList<SatelliteRadarView.Sat>();
-        // 正在用于定位的排前面，同组按信噪比从高到低——好用的先看到
         SatelliteOrder.sort(all);
 
         boolean onlyActive = prefs.isSatelliteOnlyActive();
@@ -109,13 +107,10 @@ public class SatelliteFragment extends Fragment implements TransmitterState.List
         listTitle.setText(getString(R.string.satellite_list_title_count,
                 data.size(), all.size()));
         adapter.notifyDataSetChanged();
-        // 雷达图始终画**全部**卫星：它是「天空视图」，不跟随列表筛选，
-        // 否则打开筛选后会让人误以为天上只剩这几颗
         radarView.submit(all);
         emptyView.setVisibility(data.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    /** 「有信号」= 正在用于定位，或已搜到（信噪比 &gt; 0）但还没参与解算。 */
     private static boolean isActive(SatelliteRadarView.Sat sat) {
         return sat.used || sat.snr > 0;
     }

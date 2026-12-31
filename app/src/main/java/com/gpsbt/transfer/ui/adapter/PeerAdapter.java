@@ -15,7 +15,6 @@ import com.gpsbt.transfer.util.Formatters;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 在线接收端列表：显示地址与连接时长。 */
 public class PeerAdapter extends RecyclerView.Adapter<PeerAdapter.PeerViewHolder> {
 
     private final List<Peer> peers = new ArrayList<>();

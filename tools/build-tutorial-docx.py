@@ -1,8 +1,4 @@
-"""把《使用教程》生成一份面向客户的 Word 文档。
 
-中文必须显式设置 w:eastAsia 字体，否则 Word 会用 fallback 字体渲染，
-中文看起来会「不对劲」。所有 run 都过 set_font() 就是为了这个。
-"""
 import os
 import docx
 from docx import Document
@@ -19,14 +15,12 @@ WARN = RGBColor(0xB4, 0x53, 0x09)
 
 doc = Document()
 
-# 页边距
 for section in doc.sections:
     section.top_margin = Cm(2.2)
     section.bottom_margin = Cm(2.2)
     section.left_margin = Cm(2.4)
     section.right_margin = Cm(2.4)
 
-# 正文默认样式
 normal = doc.styles["Normal"]
 normal.font.name = BODY_FONT
 normal.font.size = Pt(10.5)
@@ -63,7 +57,6 @@ def h2(text):
 
 
 def p(text="", bold=False, color=None, size=10.5, indent=0.0):
-    """支持 **加粗** 片段。"""
     para = doc.add_paragraph()
     if indent:
         para.paragraph_format.left_indent = Cm(indent)
@@ -140,9 +133,6 @@ def table(header, rows, widths=None):
     return t
 
 
-# ============================================================
-#  文档正文
-# ============================================================
 
 title = doc.add_paragraph()
 title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -152,7 +142,6 @@ sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
 sub.paragraph_format.space_after = Pt(20)
 set_font(sub.add_run("万物皆可买　项目主页：https://github.com/ltlt999/gps-share"), size=10, color=DIM)
 
-# ---- 一 ----
 h1("一、这个软件能干什么？")
 p("**一句话：把手机的定位，分享给没有定位的设备。**")
 p("有些车机、平板、笔记本本身没有 GPS 模块，导航用不了。装上这个软件后：")
@@ -163,7 +152,6 @@ code([
 p("车机上的高德、百度地图就能正常导航了，位置跟着手机走。")
 p("**手机和平板上装的是同一个软件**，只是一个选「共享」、一个选「接收」。")
 
-# ---- 二 ----
 h1("二、你要准备什么")
 bullet("**一部手机**（有 GPS 的普通安卓手机都行，安卓 7.0 以上）")
 bullet("**一台没有定位的设备**：车机、平板、笔记本等")
@@ -172,7 +160,6 @@ warn("**先确认一件事**：接收的那台设备，能不能进「开发者�
      "教程第五节会讲怎么开。**如果那台车机锁死了进不去，这个软件就用不了**——"
      "这一点请先确认，免得白买。")
 
-# ---- 三 ----
 h1("三、安装")
 numbered("把 `GPS共享` 的安装包（APK 文件）传到设备上")
 numbered("点击这个文件")
@@ -180,7 +167,6 @@ numbered("如果弹出「**禁止安装未知应用**」，点「**设置**」�
 numbered("安装完成后，桌面会出现「**GPS共享**」图标")
 quote("手机和平板**都要装**。")
 
-# ---- 四 ----
 h1("四、手机（共享端）怎么设置")
 p("打开「GPS共享」，你会看到顶部有两个开关：**角色** 和 **传输方式**。")
 
@@ -204,7 +190,6 @@ numbered("先和车机/平板在「系统设置 → 蓝牙」里**配对**")
 numbered("回到「GPS共享」，点「**开始传输**」")
 p("点完之后，顶部会出现一条常驻通知，说明正在运行。**这时手机可以锁屏、可以放兜里。**")
 
-# ---- 五 ----
 h1("五、车机 / 平板（接收端）怎么设置")
 
 h2("5.1　⚠ 关键一步：开启「模拟位置」")
@@ -240,7 +225,6 @@ p("现在打开车机上的导航软件（高德 / 百度等），应该能正�
 warn("**导航里卫星数显示 0？这是正常的。** 安卓系统的限制，模拟位置只能传位置、"
      "传不了卫星图。**不影响导航使用**。想看卫星，在本软件的「卫星」页看，那里是正常的。")
 
-# ---- 六 ----
 h1("六、常见问题")
 qa = [
     ("导航软件里位置不动 / 一直没反应？",
@@ -263,7 +247,6 @@ for question, answer in qa:
     p("**Q：" + question + "**")
     p("A：" + answer, indent=0.6)
 
-# ---- 七 ----
 h1("七、反馈问题")
 bullet("项目主页：**https://github.com/ltlt999/gps-share**")
 bullet("问题反馈：**https://github.com/ltlt999/gps-share/issues**")

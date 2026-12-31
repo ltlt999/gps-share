@@ -15,7 +15,6 @@ import com.gpsbt.transfer.R;
 import com.gpsbt.transfer.state.LogBus;
 import com.gpsbt.transfer.state.TransmitterState;
 
-/** 开机自启未启动时的提示通知。 */
 public final class BootNotifier {
 
     public static final int NOTIFICATION_ID = 2001;
@@ -24,17 +23,12 @@ public final class BootNotifier {
     private BootNotifier() {
     }
 
-    /**
-     * 自动传输没能开始：写日志、更新界面状态文字、发通知说明原因。
-     * 三处都写是因为通知在 Android 13+ 可能被用户关掉，界面状态永远是可见的。
-     */
     public static void reportBlocked(Context context, String reason) {
         LogBus.get().log(LogBus.Level.ERROR, "自动传输未启动：" + reason);
         TransmitterState.get().setStatusText(reason + "，无法开始传输");
         notifyBlocked(context, reason);
     }
 
-    /** 发一条「自动传输未启动」通知，说明原因。 */
     public static void notifyBlocked(Context context, String reason) {
         NotificationManager manager =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);

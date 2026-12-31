@@ -36,7 +36,6 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
             new HashMap<Integer, androidx.fragment.app.Fragment>();
 
     private Runnable pendingStart;
-    /** 本次启动是否依赖蓝牙。WiFi 接收端不依赖。 */
     private boolean pendingNeedBluetooth = true;
 
     private ActivityResultLauncher<String[]> permissionLauncher;
@@ -47,7 +46,6 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // 车机兜底：部分系统不投递开机广播，而是直接拉起界面；此时由这里补一次自动开始传输
         com.gpsbt.transfer.boot.BootAutoStart.tryStart(this);
 
         permissionLauncher = registerForActivityResult(
@@ -128,7 +126,6 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
         }
     }
 
-    // ---------- 权限入口 ----------
 
     @Override
     public void requestStartPermissions(Runnable onGranted) {
@@ -168,18 +165,7 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
         }
     }
 
-    /**
-     * 权限齐了之后：需要蓝牙才去确保蓝牙已开启。
-     *
-     * 原来这里是无条件调用的，于是 **WiFi 接收端**也会被拖进蓝牙流程——
-     * 没蓝牙硬件的设备上会弹「此设备没有蓝牙硬件，无法传输 GPS 数据」并直接把
-     * 启动吞掉，接收端根本起不来。
-     */
     private void ensureBluetoothEnabled() {
-        // WiFi 等不需要蓝牙的路径直接放行：
-        // 原来这里是无条件进蓝牙流程的，于是 WiFi 接收端也会被拖进来——
-        // 没蓝牙硬件的设备上会弹「此设备没有蓝牙硬件」并直接把启动吞掉，
-        // 接收端根本起不来
         if (!pendingNeedBluetooth) {
             runPending();
             return;
@@ -195,7 +181,6 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
             return;
         }
         if (!adapter.isEnabled()) {
-            // 只弹系统授权对话框，由用户决定是否开启，绝不静默开启
             enableBluetoothLauncher.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
             return;
         }
@@ -236,7 +221,6 @@ public class MainActivity extends AppCompatActivity implements HomeFragment.Home
                         requestStartPermissions(retry == null ? new Runnable() {
                             @Override
                             public void run() {
-                                // 无操作
                             }
                         } : retry);
                     }

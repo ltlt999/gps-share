@@ -5,7 +5,6 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/** 中文界面格式化，所有输出均为面向用户的可读文本。 */
 public final class Formatters {
 
     private Formatters() {
@@ -47,8 +46,6 @@ public final class Formatters {
         return String.format(Locale.US, "±%.1f m", meters);
     }
 
-    /** 时长格式化为 HH:mm:ss，负数返回 --。 */
-    /** 字节量 → 人类可读（B / KB / MB），超过 1 MB 保留一位小数。 */
     public static String bytes(long value) {
         if (value < 1024L) {
             return value + " B";
@@ -71,7 +68,6 @@ public final class Formatters {
         return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds);
     }
 
-    /** 时间戳当天时刻 HH:mm:ss（本地时区）。 */
     public static String clockOfDay(long millis) {
         SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss", Locale.US);
         format.setTimeZone(TimeZone.getDefault());

@@ -17,7 +17,6 @@ public class FixRateMeterTest {
     @Test
     public void oneFixHasNoRate() {
         meter.onFix(1000L);
-        // 一次定位推不出速率
         assertEquals(0d, meter.rateHz(), 0.001);
     }
 
@@ -39,7 +38,6 @@ public class FixRateMeterTest {
 
     @Test
     public void duplicateTimestampsCountOnce() {
-        // 部分 ROM 会把同一次解算反复推给应用；算进去速率会翻好几倍
         meter.onFix(1000L);
         meter.onFix(1000L);
         meter.onFix(1000L);
@@ -49,7 +47,6 @@ public class FixRateMeterTest {
 
     @Test
     public void windowIsBounded() {
-        // 100 次 10 Hz 的定位：窗口只留最近 32 次，速率仍是 10 Hz
         for (int i = 0; i < 100; i++) {
             meter.onFix(1000L + i * 100L);
         }

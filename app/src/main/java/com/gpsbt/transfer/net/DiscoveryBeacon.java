@@ -5,25 +5,15 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
 
-/**
- * 服务发现信标的编解码。纯逻辑、无 Android 依赖，可单测。
- *
- * 报文格式（单行，`\n` 结尾）：
- * <pre>GPSSHARE/1|&lt;URL编码的设备名&gt;|&lt;TCP端口&gt;</pre>
- * 设备名用 URL 编码，因此可以安全地包含 `|`、空格与中文。
- */
 public final class DiscoveryBeacon {
 
-    /** 协议魔数，带版本号便于以后演进。 */
     public static final String MAGIC = "GPSSHARE/1";
 
-    /** 设备名为空时的兜底名称。 */
     public static final String DEFAULT_NAME = "GPS共享";
 
     private static final char SEPARATOR = '|';
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
-    /** 解析结果。 */
     public static final class Info {
         public final String name;
         public final int tcpPort;
@@ -37,7 +27,6 @@ public final class DiscoveryBeacon {
     private DiscoveryBeacon() {
     }
 
-    /** 编码成一行字节。设备名为空时用 {@link #DEFAULT_NAME}。 */
     public static byte[] encode(String name, int tcpPort) {
         String safeName = name == null || name.trim().isEmpty() ? DEFAULT_NAME : name.trim();
         StringBuilder builder = new StringBuilder();
@@ -47,10 +36,6 @@ public final class DiscoveryBeacon {
         return builder.toString().getBytes(UTF8);
     }
 
-    /**
-     * 解码。任何不合规的输入都返回 null——发现端口上会收到各种无关广播，
-     * 不能因为一条垃圾报文就抛异常。
-     */
     public static Info decode(byte[] data, int length) {
         if (data == null || length <= 0) {
             return null;
@@ -76,7 +61,6 @@ public final class DiscoveryBeacon {
         return new Info(name, port);
     }
 
-    /** 拆成 [魔数, 名称, 端口]；格式不符返回 null。 */
     private static String[] split(String text) {
         String[] raw = new String[3];
         int index = 0;
@@ -90,7 +74,6 @@ public final class DiscoveryBeacon {
         if (index < 2) {
             return null;
         }
-        // 最后一段一直取到行尾
         raw[2] = text.substring(start);
         if (!MAGIC.equals(raw[0])) {
             return null;

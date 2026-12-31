@@ -12,7 +12,7 @@ import java.util.Set;
 
 public class NmeaGeneratorTest {
 
-    private static final long UTC = 1700000000000L; // 2023-11-14 22:13:20 UTC
+    private static final long UTC = 1700000000000L;
 
     private final NmeaGenerator generator = new NmeaGenerator(1.0f);
 
@@ -174,7 +174,6 @@ public class NmeaGeneratorTest {
         assertEquals("2", page2[1]);
         assertEquals("2", page2[2]);
         assertEquals("8", page2[3]);
-        // 第 5～8 颗依次是 PRN 8 / 21 / 27 / 31
         assertEquals("08", page2[4]);
         assertEquals("21", page2[8]);
     }
@@ -183,7 +182,6 @@ public class NmeaGeneratorTest {
     public void gsvBlankSnrWhenZeroAndSerializesElevationAzimuth() {
         List<String> sentences = generator.gsv(sample());
         String[] page1 = payload(sentences.get(0)).split(",");
-        // 第 3 颗卫星 snr=0 → 空字段
         assertEquals("22", page1[12]);
         assertEquals("70", page1[13]);
         assertEquals("040", page1[14]);
@@ -193,11 +191,9 @@ public class NmeaGeneratorTest {
     @Test
     public void gsvGroupsByConstellation() {
         NmeaInput in = sample();
-        // 北斗（201-237）与 GLONASS（65-96）编号段
         in.addSat(new NmeaInput.Sat(206, 55, 210, 40, true));
         in.addSat(new NmeaInput.Sat(68, 30, 80, 33, false));
         List<String> sentences = generator.gsv(in);
-        // 5 颗 GPS（2 页）+ 1 颗北斗 + 1 颗 GLONASS，各组独立分页
         assertEquals(4, sentences.size());
 
         String[] gps = payload(sentences.get(0)).split(",");
@@ -218,7 +214,6 @@ public class NmeaGeneratorTest {
 
     @Test
     public void gsvUsesConstellationTalkerWhenProvided() {
-        // 系统星座类型优先于编号推断：PRN 06 落在 GPS 段，但系统明确说是北斗
         NmeaInput in = new NmeaInput();
         in.addSat(new NmeaInput.Sat(6, 40, 90, 30, true, "BD"));
         in.addSat(new NmeaInput.Sat(3, 45, 120, 42, true, "GP"));
@@ -278,7 +273,6 @@ public class NmeaGeneratorTest {
         assertFalse(frame.contains("$GPGSA"));
         assertFalse(frame.contains("$GPGSV"));
         assertFalse(frame.contains("$GPVTG"));
-        // split 已去掉尾部空串；$GPSSHARE 恒在帧首不受开关控制，故为 2 句
         assertEquals(2, frame.split("\r\n").length);
     }
 
@@ -299,15 +293,10 @@ public class NmeaGeneratorTest {
 
         String line = generator.gpsShare(in, 842L);
 
-        // golden：这条字符串就是两端应用之间的协议契约。
-        // 校验和 *78 是独立按 XOR 复算出来的，不是从实现里抄的 ——
-        // 字段顺序、增删、小数位数、拼写任何一处变化都必须在这里炸掉。
         assertEquals("$GPSSHARE,1,SEQ=1234,ACC=12.5,VACC=8.0,SACC=0.8,BACC=15.0,"
                 + "AGE=842,SRC=GPS*78\r\n", line);
 
-        // 序号取自 in.seq（唯一真相源），调用方不再另传 seq
         assertTrue(line.contains("SEQ=1234"));
-        // 带逗号前缀，避免 contains("ACC=") 顺带命中 VACC=
         assertTrue(line.contains(",ACC="));
         assertTrue(line.contains(",VACC="));
         assertTrue(line.contains(",SACC="));
@@ -345,7 +334,6 @@ public class NmeaGeneratorTest {
 
         String line = generator.gpsShare(in, 0L);
 
-        // 0 米精度与负精度同样没有意义，一律当「未知」处理，不发上线
         assertFalse(line.contains(",ACC="));
         assertFalse(line.contains(",VACC="));
         assertFalse(line.contains(",SACC="));
@@ -365,14 +353,10 @@ public class NmeaGeneratorTest {
 
         String line = generator.gpsShare(in, 250L);
 
-        // 这些都是正数，能通过 value > 0 的守卫；但 %.1f 会把它们印成 "0.0"，
-        // 接收端 parseDouble("0.0") 存成 0.0 而不是 NaN —— 等于谎报「完美精度」。
-        // 必须先取整再判断，取整后归零的一律省略。
         assertFalse(line.contains(",ACC="));
         assertFalse(line.contains(",VACC="));
         assertFalse(line.contains(",SACC="));
         assertFalse(line.contains(",BACC="));
-        // 其余字段照常上线
         assertTrue(line.contains("SEQ=11"));
         assertTrue(line.contains("AGE=250"));
         assertTrue(line.contains("SRC=GPS"));
@@ -390,9 +374,6 @@ public class NmeaGeneratorTest {
 
         String line = generator.gpsShare(in, 60L);
 
-        // Infinity 不是 NaN、也不小于 0，能一路走到 String.format("%.1f", …)，
-        // 印出字面量 "Infinity" —— 全是 ASCII，校验和照样成立，语句被当成格式良好的接收；
-        // 接收端 Double.parseDouble("Infinity") 还会成功，拿到 POSITIVE_INFINITY 而非 NaN。
         assertFalse(line.contains(",ACC="));
         assertFalse(line.contains(",VACC="));
         assertFalse(line.contains(",SACC="));
@@ -412,9 +393,6 @@ public class NmeaGeneratorTest {
 
         String line = generator.gpsShare(in, 45L);
 
-        // 取整必须在 double 上做。float 的 value*10 先溢出成 Infinity，
-        // Math.round 再饱和成 Integer.MAX_VALUE，除以 10 后印出「214748364.7」——
-        // 比真值小了四个数量级，线上就成了一个看起来很正常、其实完全失真的精度。
         assertFalse(line.contains(",ACC=214748364.7"));
         assertTrue(line.contains(",ACC=922337203685477600"));
     }
@@ -422,7 +400,6 @@ public class NmeaGeneratorTest {
     @Test
     public void gpsShareKeepsAccuracyThatSurvivesRounding() {
         NmeaInput in = sample();
-        // 0.05 → 取整到 0.1，仍是正数，必须保留
         in.accuracyM = 0.06f;
         in.verticalAccuracyM = Float.NaN;
         in.speedAccuracyMps = Float.NaN;
@@ -451,8 +428,6 @@ public class NmeaGeneratorTest {
         in.seq = 5L;
         Set<NmeaSentenceType> all = EnumSet.allOf(NmeaSentenceType.class);
         String frame = generator.buildFrame(in, all, 300L);
-        // 断言第一句就是它，而不是 indexOf 比较 —— $GPSSHARE 整个缺失时
-        // indexOf 返回 -1，而 -1 < indexOf("$GPGGA") 会静默成立
         assertEquals("$GPSSHARE", frame.split("\r\n")[0].split(",")[0]);
         assertTrue(frame.contains("SEQ=5"));
     }
@@ -476,10 +451,6 @@ public class NmeaGeneratorTest {
     public void keepaliveFrameWithoutFixSendsOnlyZda() {
         String frame = generator.keepaliveFrame(null, 0L, 1_700_000_000_000L);
 
-        // 从来没有过解算时不能造 $GPSSHARE 空壳：
-        // AGE=0 在接收端正是「把时间戳重锚到本机此刻」的信号，
-        // 会把「从来没有过定位」表达成「一个 0 毫秒前刚解算出来的定位」；
-        // SEQ=0 还会把去重计数器倒回 0。
         assertFalse(frame.contains("$GPSSHARE"));
         assertTrue(frame.startsWith("$GPZDA,"));
         assertEquals(1, frame.split("\r\n").length);

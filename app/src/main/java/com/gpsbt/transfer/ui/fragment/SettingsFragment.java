@@ -61,7 +61,6 @@ public class SettingsFragment extends Fragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = Prefs.get(requireContext());
-        // 只请求 FINE 时，系统会弹「升级到精确位置」的提示
         preciseLocationLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestMultiplePermissions(),
                 result -> renderLocationPermission());
@@ -254,7 +253,6 @@ public class SettingsFragment extends Fragment {
         return value.trim().isEmpty() ? fallback : value.trim();
     }
 
-    /** 解析端口输入；非法或越界时回落到默认值（Prefs 会再做一次钳制）。 */
     private static int portOf(TextInputEditText field, int fallback) {
         if (field.getText() == null) {
             return fallback;
@@ -287,7 +285,6 @@ public class SettingsFragment extends Fragment {
         prefs.setSentences(result.isEmpty() ? NmeaSentenceType.all() : result);
     }
 
-    /** 位置权限的精细状态：精确 / 大致 / 未授权，以及升级入口。 */
     private void renderLocationPermission() {
         if (locationPermState == null) {
             return;
@@ -317,18 +314,11 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        // 从系统设置里改完权限回到这里，状态要跟着更新
         renderLocationPermission();
         renderLiveReading();
         renderActualRate();
     }
 
-    /**
-     * 「实际收到定位」：滑块控制的是<b>请求</b>频率，GPS 芯片能给多少是另一回事。
-     *
-     * <p>不把这两件事分开显示，用户会以为滑块拉到 10 Hz 就能拿到 10 Hz 的定位 ——
-     * 而绝大多数手机是 1 Hz 出解。
-     */
     private void renderActualRate() {
         if (rateActual == null || !isAdded()) {
             return;
@@ -342,13 +332,6 @@ public class SettingsFragment extends Fragment {
                 String.format(java.util.Locale.US, "%.1f", hz)));
     }
 
-    /**
-     * 「实时读数」：当前实际读到的定位情况。
-     *
-     * 与上面的权限状态分工明确——权限行回答「允许了吗」，读数回答
-     * 「现在真的在读吗」。onResume 刷新一次就够了：设置页不是盯着看的地方，
-     * 想看连续变化去主页的「定位精度」卡。
-     */
     private void renderLiveReading() {
         if (locationPermLive == null || !isAdded()) {
             return;
@@ -364,7 +347,6 @@ public class SettingsFragment extends Fragment {
         }
     }
 
-    /** 从系统读取真实版本号（此前硬编码为 1.0.0，导致版本更新后界面不变）。 */
     private String versionName() {
         try {
             android.content.Context context = requireContext();

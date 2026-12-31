@@ -11,18 +11,12 @@ import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.util.List;
 
-/**
- * 监听 UDP 信标，维护「当前有哪些发送端在线」的列表。
- *
- * 列表每 500 毫秒对外回调一次（有变化时才回调），发送端 3 秒没发信标就认为下线。
- */
 public final class DiscoveryListener {
 
     private static final int BUFFER = 512;
     private static final long TTL_MILLIS = 3000L;
     private static final long POLL_MILLIS = 500L;
 
-    /** 列表变化的回调。 */
     public interface Callback {
         void onServers(List<ServerTable.Server> servers);
     }
@@ -36,7 +30,6 @@ public final class DiscoveryListener {
     private DatagramSocket socket;
     private Thread receiveThread;
     private Thread pollThread;
-    /** 上一次回调的服务器键列表；只在内容变化时回调，避免界面每秒重绘。 */
     private String lastKeys = "";
 
     public DiscoveryListener(int port, Callback callback) {
@@ -76,7 +69,6 @@ public final class DiscoveryListener {
         LogBus.get().log(LogBus.Level.INFO, "开始搜索发送端（端口 " + port + "）");
     }
 
-    /** 幂等。 */
     public void stop() {
         if (!running) {
             return;
@@ -113,8 +105,6 @@ public final class DiscoveryListener {
     private void pollLoop() {
         while (running) {
             final List<ServerTable.Server> servers = table.snapshot(System.currentTimeMillis());
-            // 比对键列表而不是数量：一台下线另一台上线时数量不变，
-            // 只看数量会漏掉这次变化
             StringBuilder keys = new StringBuilder();
             for (ServerTable.Server server : servers) {
                 keys.append(server.key()).append(';');

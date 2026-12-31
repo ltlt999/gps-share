@@ -91,15 +91,8 @@ public class HomeFragment extends Fragment
     private TextInputEditText inputPort;
     private GridLayout statsGrid;
 
-    /** 超过这个时间没有新定位，就认为位置已经过期。 */
     private static final long STALE_AFTER_MS = 5000L;
 
-    /**
-     * 每秒刷新「定位延迟」卡。
-     *
-     * <p>位置过期提示要能一直往上走，而界面平时只在收到新数据时才刷新 ——
-     * 数据断流时恰好没有刷新，过期秒数就永远停在那一帧上。
-     */
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private final Runnable tickerTask = new Runnable() {
         @Override
@@ -116,7 +109,6 @@ public class HomeFragment extends Fragment
     private ServerAdapter serverAdapter;
     private DiscoveryListener discoveryListener;
     private String selectedMac;
-    /** 当前数据卡片是按哪个角色建的；null 表示还没建（视图刚创建）。 */
     private Boolean builtRole;
 
     @Nullable
@@ -170,8 +162,6 @@ public class HomeFragment extends Fragment
         inputPort = view.findViewById(R.id.input_port);
         statsGrid = view.findViewById(R.id.stats_grid);
 
-        // 数据卡片交给 renderPanels() → ensureGridForRole() 按当前角色建，
-        // 这里不建，避免建两次
         builtRole = null;
 
         deviceAdapter = new PairedDeviceAdapter(devices, this);
@@ -189,17 +179,8 @@ public class HomeFragment extends Fragment
         inputHost.setText(prefs.getLastServerHost());
         inputPort.setText(String.valueOf(prefs.getLastServerPort()));
 
-        // 再次尝试登记——App.onCreate 时可能因系统尚未就绪而失败
         com.gpsbt.transfer.rx.MockLocationInjector.ensureRegistered(requireContext());
 
-        // ⚠️ 顺序关键：先把三个开关同步到 Prefs 的当前值，再挂监听。
-        // check() 会回调监听器，顺序反了会在每次进入本页时误触发一次
-        // 「配置已改，重启流水线」，把正在跑的连接拆掉——对端读到 EOF，
-        // 表现为反复断开重连。
-        //
-        // 为什么会「每次进入本页」：MainActivity.switchTo() 用 replace() 切页，
-        // 本 Fragment 实例虽然被缓存，但视图每次都会重建，onViewCreated 重新
-        // inflate 出来的开关一项都没选中，getCheckedButtonId() 是 NO_ID。
         syncTogglesFromPrefs();
 
         roleGroup.addOnButtonCheckedListener(
@@ -212,28 +193,22 @@ public class HomeFragment extends Fragment
                         }
                         Role role = checkedId == R.id.role_receive
                                 ? Role.RECEIVE : Role.SHARE;
-                        // 值没变就别动正在跑的流水线（理由同下面 transport 那条）
                         if (prefs.getRole() == role) {
                             return;
                         }
                         prefs.setRole(role);
                         Context app = getContext() == null
                                 ? null : getContext().getApplicationContext();
-                        // 切角色时停掉另一条流水线，否则两条会同时往
-                        // 同一个 TransmitterState 里写，互相把对方的状态冲掉
                         if (role == Role.RECEIVE) {
                             if (app != null && GpsOutputService.isRunning()) {
                                 GpsOutputService.stop(app);
                             }
-                            // 切到接收角色时再次登记一次：有些 ROM 在 App.onCreate
-                            // 那一刻还没准备好，回主界面时再试一次
                             if (app != null) {
                                 com.gpsbt.transfer.rx.MockLocationInjector.ensureRegistered(app);
                             }
                         } else if (app != null && ReceiveService.isRunning()) {
                             ReceiveService.stop(app);
                         }
-                        // 两个角色各自记着自己的目标蓝牙设备，切角色要换过来
                         selectedMac = role == Role.RECEIVE
                                 ? prefs.getReceiveDeviceMac() : prefs.getLastDeviceMac();
                         deviceAdapter.setSelectedMac(selectedMac);
@@ -251,8 +226,6 @@ public class HomeFragment extends Fragment
                         }
                         Transport transport = checkedId == R.id.transport_wifi
                                 ? Transport.WIFI : Transport.BLUETOOTH;
-                        // 只在真的变了才重启：check() 有可能被程序侧调用
-                        // （render 里同步选中项），那时不该打断正在跑的连接
                         if (prefs.getTransport() != transport) {
                             prefs.setTransport(transport);
                             restartRunningService();
@@ -272,7 +245,6 @@ public class HomeFragment extends Fragment
                         ConnectionMode mode = checkedId == R.id.mode_client
                                 ? ConnectionMode.CLIENT : ConnectionMode.SERVER;
                         state.setMode(mode);
-                        // 同上：只在真的变了才重启流水线
                         if (prefs.getMode() != mode) {
                             prefs.setMode(mode);
                             restartRunningService();
@@ -327,7 +299,6 @@ public class HomeFragment extends Fragment
     @Override
     public void onSelected(BluetoothDevice device) {
         selectedMac = device.getAddress();
-        // 两个角色各自记自己的目标设备，互不覆盖
         if (prefs.getRole() == Role.RECEIVE) {
             prefs.setReceiveDeviceMac(selectedMac);
         } else {
@@ -345,8 +316,6 @@ public class HomeFragment extends Fragment
     }
 
     private void onPulseClicked() {
-        // 「有东西在跑」优先于角色判断：开机自启或角色切换都可能让两条流水线
-        // 同时在跑，这时按停止必须一次停干净，而不是先看角色去走「启动」分支
         if (anyServiceRunning()) {
             stopAllServices();
             return;
@@ -358,13 +327,6 @@ public class HomeFragment extends Fragment
         onShareStart();
     }
 
-    /**
-     * 把三个分段控件同步到 Prefs 的当前值。**必须在挂监听之前调用**。
-     *
-     * 控件重建后一项都没选中，此时任何 check() 都是一次「变化」，会回调监听器；
-     * 而监听器里带着「重启流水线」的副作用，就会把正在跑的连接拆掉。
-     * 先同步好，后续 render() 里的 check() 因为选中项已经一致而不会触发回调。
-     */
     private void syncTogglesFromPrefs() {
         roleGroup.check(prefs.getRole() == Role.RECEIVE
                 ? R.id.role_receive : R.id.role_share);
@@ -374,21 +336,10 @@ public class HomeFragment extends Fragment
                 ? R.id.mode_client : R.id.mode_server);
     }
 
-    /** 两个服务任一在跑就算「在传输」。 */
     private boolean anyServiceRunning() {
         return GpsOutputService.isRunning() || ReceiveService.isRunning();
     }
 
-    /**
-     * 传输方式 / 连接方式变了，若服务正在跑就按新配置重启流水线。
-     *
-     * 服务在启动那一刻就把传输方式读进了流水线，之后改设置**不会**自动生效：
-     * 不重启的话界面已经切到 WiFi，实际跑的仍是蓝牙，而 WiFi 端口根本没在
-     * 监听，接收端怎么都连不上，必须手动停一次再开。
-     *
-     * 服务自带「重复启动防护」——再发一次启动请求会先彻底清理旧流水线再重建，
-     * 所以这里直接调 start() 即可，不需要先 stop。
-     */
     private void restartRunningService() {
         Context app = getContext() == null ? null : getContext().getApplicationContext();
         if (app == null) {
@@ -404,7 +355,6 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /** 一次停干净两个服务。没在跑的不去动——去动会把没运行的服务重新拉起来。 */
     private void stopAllServices() {
         Context app = getContext() == null ? null : getContext().getApplicationContext();
         if (app == null) {
@@ -429,8 +379,6 @@ public class HomeFragment extends Fragment
                     .show();
             return;
         }
-        // 权限对话框期间用户可能已经离开这个 Fragment，届时 requireContext()
-        // 会抛 IllegalStateException 直接闪退。这里提前取好 applicationContext。
         final Context app = requireContext().getApplicationContext();
         if (getActivity() instanceof HomeCallbacks) {
             ((HomeCallbacks) getActivity()).requestStartPermissions(new Runnable() {
@@ -442,7 +390,6 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /** 接收角色：按当前传输方式连上发送端。 */
     private void onReceiveStart() {
         final Context app = requireContext().getApplicationContext();
 
@@ -460,7 +407,6 @@ public class HomeFragment extends Fragment
                 ((HomeCallbacks) getActivity()).requestStartPermissions(new Runnable() {
                     @Override
                     public void run() {
-                        // 蓝牙方式下 host/port 用不到，服务会按传输方式自己取
                         ReceiveService.start(app, "", prefs.getLastServerPort());
                     }
                 }, true);
@@ -481,7 +427,6 @@ public class HomeFragment extends Fragment
         prefs.setLastServerHost(host);
         prefs.setLastServerPort(port);
         inputPort.setText(String.valueOf(port));
-        // 模拟位置注入同样需要定位权限，因此走与发送端相同的授权入口
         if (getActivity() instanceof HomeCallbacks) {
             ((HomeCallbacks) getActivity()).requestStartPermissions(new Runnable() {
                 @Override
@@ -492,7 +437,6 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /** 解析端口输入；非法或越界回落到默认值。 */
     private static int portOf(TextInputEditText field, int fallback) {
         if (field.getText() == null) {
             return fallback;
@@ -505,17 +449,9 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /** Activity 需实现的入口。 */
     public interface HomeCallbacks {
         void requestStartPermissions(Runnable onGranted);
 
-        /**
-         * 申请权限并启动。
-         *
-         * @param needBluetooth 是否依赖蓝牙。WiFi 接收端传 false——否则会被
-         *                      「请开启蓝牙」弹窗拦下，没蓝牙硬件的设备上更会
-         *                      直接弹「无蓝牙硬件」并把启动吞掉
-         */
         void requestStartPermissions(Runnable onGranted, boolean needBluetooth);
     }
 
@@ -564,8 +500,6 @@ public class HomeFragment extends Fragment
         statusBadge.setTextColor(getResources().getColorStateList(statusColor, null));
         String status = snapshot.statusText().isEmpty()
                 ? getString(statusTextRes) : snapshot.statusText();
-        // 共享角色要读 GPS 往外发：只有「大致位置」时拿到的是基站推算的
-        // 粗位置，几百米误差，必须说出来——否则用户以为一切正常
         if (prefs.getRole() == Role.SHARE
                 && !LocationPermission.isPrecise(requireContext())) {
             status = status + "\n" + getString(R.string.home_location_approximate);
@@ -575,8 +509,6 @@ public class HomeFragment extends Fragment
         pulseButton.setState(running || receiveRunning || GpsOutputService.isRunning()
                 ? PulseButtonView.State.RUNNING : PulseButtonView.State.IDLE);
 
-        // 角色与传输方式都是用户偏好，事实源是 Prefs。
-        // 先比再 check：check() 会回调监听器，多余调用会把用户的选择写回 Prefs
         int roleButton = prefs.getRole() == Role.RECEIVE ? R.id.role_receive : R.id.role_share;
         if (roleGroup.getCheckedButtonId() != roleButton) {
             roleGroup.check(roleButton);
@@ -622,22 +554,17 @@ public class HomeFragment extends Fragment
                 : Formatters.bearing(fix.bearingDeg));
         set(StatsGridBuilder.KEY_ALTITUDE, fix == null || !running ? unknown
                 : Formatters.altitude(fix.altitudeM));
-        // 精度：>0 且不是 NaN 才有意义（无定位时可能是 NaN）
         set(StatsGridBuilder.KEY_ACCURACY,
                 fix == null || !running || fix.accuracyM <= 0
                         || Float.isNaN(fix.accuracyM) ? unknown
                 : getString(R.string.stat_accuracy_value,
                         String.format(Locale.US, "%.0f", fix.accuracyM)));
-        // 数据来源：卫星定位还是网络兜底
         set(StatsGridBuilder.KEY_SOURCE, sourceText(fix, running));
-        // 定位延迟：新鲜时用协议给的解算年龄；过期后改用「距上次收到」的时间，
-        // 那个数会一直往上走，用户能看出位置已经陈旧
         set(StatsGridBuilder.KEY_LATENCY, latencyText(fix, running));
         set(StatsGridBuilder.KEY_SENTENCES,
                 String.valueOf(running ? snapshot.stats().sentences : 0));
         set(StatsGridBuilder.KEY_BYTES, Formatters.bytes(
                 running ? snapshot.stats().bytes : 0L));
-        // 两个角色都有速率卡，但量的是不同的东西，单位也不同
         set(StatsGridBuilder.KEY_RATE, String.format(Locale.US, "%.1f %s",
                 running ? snapshot.stats().rateHz : 0d,
                 getString(prefs.getRole() == Role.RECEIVE
@@ -649,13 +576,6 @@ public class HomeFragment extends Fragment
         peerEmpty.setVisibility(peers.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    /**
-     * 「连接设备」卡的取值。
-     *
-     * 0 台显示 `--`；多台**逐行列出**各自的地址——这张卡占满整行且允许多行，
-     * 就是为了让 WiFi 模式下的多个 IP 都能看全（半宽单行时会被硬裁，
-     * 192.168.1.100:60432 只能看到 192.168.1.1）。
-     */
     private String peerListText(List<Peer> peers) {
         if (peers.isEmpty()) {
             return getString(R.string.value_unknown);
@@ -677,12 +597,6 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /**
-     * 「数据来源」卡的取值。
-     *
-     * <p>来源不明时显示「未知」而不是默认按卫星定位算：对 v1.6.2 的发送端，
-     * 协议里没有这一项，硬说成「GPS卫星定位」就是编造。
-     */
     private String sourceText(TransmitterState.Fix fix, boolean running) {
         if (fix == null || !running || fix.source == null || fix.source.isEmpty()) {
             return getString(R.string.value_unknown);
@@ -696,13 +610,6 @@ public class HomeFragment extends Fragment
         return getString(R.string.value_unknown);
     }
 
-    /**
-     * 「定位延迟」卡的取值。
-     *
-     * <p>新鲜时用协议给的解算年龄（发送端算的，毫秒级真实值）；
-     * 超过 5 秒没有新定位就改用「距上次收到多久」——那个数会一直往上走，
-     * 用户能一眼看出位置已经陈旧。
-     */
     private String latencyText(TransmitterState.Fix fix, boolean running) {
         if (fix == null || !running || !fix.valid) {
             return getString(R.string.value_unknown);
@@ -716,10 +623,6 @@ public class HomeFragment extends Fragment
                 String.format(Locale.US, "%.2f", age / 1000.0d));
     }
 
-    /**
-     * 过期时长的说法。数值大到一定程度就换单位 —— 卡片是半宽的，
-     * 而数值卡没有省略号，「已过期 86400 秒」会被**硬裁掉**。
-     */
     private String staleDuration(long millis) {
         long seconds = millis / 1000L;
         if (seconds < 60L) {
@@ -731,20 +634,6 @@ public class HomeFragment extends Fragment
         return getString(R.string.stat_duration_hour, seconds / 3600L);
     }
 
-    /**
-     * 每秒刷新「定位延迟」与几个随时间走的卡。
-     *
-     * <p>位置过期提示要能一直往上走，而界面平时只在收到新数据时才刷新 ——
-     * 数据断流时恰好没有刷新，过期秒数就永远停在那一帧上。
-     *
-     * <p>「已接收语句 / 已接收数据量」同理：发送端没有新定位时只发保活帧，
-     * 那时一个定位快照都不会发布，但链路上确实有数据在跑 ——
-     * 数字必须每秒动一下，否则用户会以为链路是假连接
-     * （而 README 里明确承诺「链路看着连着但这个数不动 = 假连接」）。
-     *
-     * <p>「在线时长」也要一起刷：它是 HH:mm:ss，每秒都在变，
-     * 只在 render() 时算一次的话，数据断流时那个秒数会停在原地。
-     */
     private void refreshLiveCards() {
         if (!isAdded()) {
             return;
@@ -770,23 +659,18 @@ public class HomeFragment extends Fragment
         renderSubtitle(receive, wifi);
         ensureGridForRole(receive);
 
-        // 传输方式对两个角色都有意义：共享端用它选发出去的方式，
-        // 接收端用它选收进来的方式
         transportTitle.setVisibility(View.VISIBLE);
         transportGroup.setVisibility(View.VISIBLE);
 
-        // 连接方式（服务端 / 客户端）只对「共享 + 蓝牙」有意义
         boolean showMode = !receive && !wifi;
         modeTitle.setVisibility(showMode ? View.VISIBLE : View.GONE);
         modeGroup.setVisibility(showMode ? View.VISIBLE : View.GONE);
         modeHint.setVisibility(showMode ? View.VISIBLE : View.GONE);
 
-        // 共享角色
         serviceCard.setVisibility(!receive && !wifi && !client ? View.VISIBLE : View.GONE);
         wifiCard.setVisibility(!receive && wifi ? View.VISIBLE : View.GONE);
         peerPanel.setVisibility(!receive && wifi ? View.VISIBLE : View.GONE);
 
-        // 蓝牙设备选择面板：共享端「主动连接」要用，接收端蓝牙方式也要用
         boolean showDevicePanel = !wifi && (receive || client);
         devicePanel.setVisibility(showDevicePanel ? View.VISIBLE : View.GONE);
         if (showDevicePanel) {
@@ -794,7 +678,6 @@ public class HomeFragment extends Fragment
                     ? R.string.receive_bt_devices_title : R.string.home_devices_title);
         }
 
-        // 接收角色
         mockCard.setVisibility(receive ? View.VISIBLE : View.GONE);
         serverPanel.setVisibility(receive && wifi ? View.VISIBLE : View.GONE);
         manualPanel.setVisibility(receive && wifi ? View.VISIBLE : View.GONE);
@@ -812,16 +695,6 @@ public class HomeFragment extends Fragment
         }
     }
 
-    /**
-     * 角色变了就重建数据卡片。
-     *
-     * 接收端少一张「发送速率」，卡片集合不同——必须**重建**而不是把那张卡
-     * setVisibility(GONE)：GridLayout 仍会给 GONE 的孩子留格子，网格中间
-     * 会出现一个洞，后面的卡被挤得七零八落。
-     *
-     * 只在角色真的变了时才重建：render() 每秒都会跑，无脑重建等于每秒造
-     * 十几张卡。
-     */
     private void ensureGridForRole(boolean receive) {
         if (builtRole != null && builtRole.booleanValue() == receive) {
             return;
@@ -830,7 +703,6 @@ public class HomeFragment extends Fragment
         StatsGridBuilder.build(statsGrid, cards, receive);
     }
 
-    /** 顶部小字随角色与传输方式变化——写死「蓝牙串口输出」在 WiFi 模式下是错的。 */
     private void renderSubtitle(boolean receive, boolean wifi) {
         int res;
         if (receive) {
@@ -841,12 +713,6 @@ public class HomeFragment extends Fragment
         homeSubtitle.setText(res);
     }
 
-    /**
-     * 「在线时长」：自本次连接建立起的时长。
-     *
-     * 一直稳定增长说明链路好；**反复归零说明在掉线重连**——比翻日志直观。
-     * 未连接时显示 `--`（stats.startedAt 为 0）。
-     */
     private String uptimeText(TransmitterState snapshot) {
         long startedAt = snapshot.stats().startedAt;
         if (snapshot.phase() != TransmitterState.Phase.RUNNING || startedAt <= 0) {
@@ -855,7 +721,6 @@ public class HomeFragment extends Fragment
         return Formatters.duration(System.currentTimeMillis() - startedAt);
     }
 
-    /** 只有接收角色才需要监听服务发现；重复调用安全。 */
     private void startDiscoveryListener() {
         if (discoveryListener != null) {
             return;
@@ -864,9 +729,6 @@ public class HomeFragment extends Fragment
                 new DiscoveryListener.Callback() {
                     @Override
                     public void onServers(List<ServerTable.Server> servers) {
-                        // 发布到状态中心：接收服务重连时会把它当候选地址。
-                        // 这样网段变了以后，不用等用户手点「发现的发送端」
-                        // 也能自己连上新地址。
                         List<String> hosts = new ArrayList<String>();
                         for (ServerTable.Server server : servers) {
                             hosts.add(server.host);
@@ -888,12 +750,9 @@ public class HomeFragment extends Fragment
             discoveryListener.stop();
             discoveryListener = null;
         }
-        // 发现停了就把发布出去的地址也清掉：留着陈旧的会让接收服务
-        // 拿着过期的地址反复重试
         state.setDiscoveredHosts(null);
     }
 
-    /** 刷新热点地址与端口；检测不到热点时给出引导。 */
     private void renderWifiCard() {
         wifiPortValue.setText(String.valueOf(prefs.getWifiPort()));
         HotspotAddresses.Candidate candidate =

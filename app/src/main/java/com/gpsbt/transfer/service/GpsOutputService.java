@@ -56,11 +56,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 前台服务：定位 → NMEA → 蓝牙串口。
- * 入口有三处：主页按钮、开机广播（BootReceiver）、界面冷启动兜底（BootAutoStart）。
- * 使用 START_NOT_STICKY，被杀后不自动重启；是否开机自启由设置开关决定。
- */
 public class GpsOutputService extends Service {
 
     public static final String ACTION_START = "com.gpsbt.transfer.action.START";
@@ -73,26 +68,18 @@ public class GpsOutputService extends Service {
     private static final int NOTIFICATION_ID = 1001;
     private static final String CHANNEL_ID = "gps_bt_output";
 
-    /** 后台启动的前台服务拿不到定位时，多久后放弃（仅 Android 12+ 且非界面启动时生效）。 */
     private static final long BG_FIX_TIMEOUT_MS = 20000L;
-    /** 开机后等待蓝牙开启的最大时长（每 2 秒一次）。 */
     private static final int BT_WAIT_MAX_ATTEMPTS = 60;
 
-    /** 服务是否正在运行，供开机自启判断是否重复启动。 */
     private static volatile boolean running;
-    /** 当前链路是按什么配置建的；用来拦住重复的启动请求，避免拆掉正在跑的连接。 */
     private volatile String runningConfig = "";
 
     private ScheduledExecutorService sendExecutor;
     private ScheduledFuture<?> keepaliveFuture;
-    /** 发送任务是否已在队列里：避免连续多个解算投递出多个任务。 */
     private final java.util.concurrent.atomic.AtomicBoolean sendScheduled =
             new java.util.concurrent.atomic.AtomicBoolean(false);
-    /** 解算序号：每次真正的新解算 +1。 */
     private volatile long fixSeq;
-    /** 上一次发出过的解算时刻：用来识别「同一个解算被重复投递」。 */
     private volatile long lastFixTimeMillis;
-    /** 定位到达速率的测量窗口：实际出解频率与请求频率不是一回事。 */
     private final com.gpsbt.transfer.util.FixRateMeter fixRateMeter =
             new com.gpsbt.transfer.util.FixRateMeter();
     private ScheduledExecutorService relinkExecutor;
@@ -108,11 +95,9 @@ public class GpsOutputService extends Service {
     private volatile ConnectionMode mode = ConnectionMode.SERVER;
     private volatile String deviceMac;
     private volatile boolean fromBoot;
-    /** 是否从正在显示的界面启动（此时属前台操作，定位可用，不受 Android 12+ 限制）。 */
     private volatile boolean uiStarted;
     private volatile boolean fixReceived;
     private volatile long startedAt;
-    /** 「蓝牙未就绪」日志节流（30 秒一次），链路恢复后复位。 */
     private volatile long linkNotReadyLoggedAt;
 
     public static void start(Context context, ConnectionMode mode, String deviceMac) {
@@ -128,7 +113,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 开机自启入口：前置条件不满足时只通知不启动，蓝牙栈未就绪时由服务等待。 */
     public static void startFromBoot(Context context, ConnectionMode mode, String deviceMac) {
         Intent intent = new Intent(context, GpsOutputService.class);
         intent.setAction(ACTION_START);
@@ -143,26 +127,15 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 服务当前是否正在传输。 */
     public static boolean isRunning() {
         return running;
     }
 
-    /**
-     * 启动前置条件检查。
-     *
-     * 必须在调用 {@link #startFromBoot} 之前先过这一关：Android 14+ 在缺少定位权限时
-     * 启动 location 类型的前台服务会直接抛 SecurityException 导致闪退，而
-     * {@code startForeground()} 又必须调用，所以只能从源头避免启动服务。
-     *
-     * @return null 表示可以启动；否则返回不可启动的原因文案
-     */
     public static String prerequisiteFailure(Context context) {
         if (!LocationProvider.hasPermission(context)) {
             return context.getString(R.string.boot_reason_location);
         }
         Prefs prefs = Prefs.get(context);
-        // WiFi 通道不依赖蓝牙硬件与配对，跳过蓝牙相关的前置检查
         if (prefs.getTransport() != Transport.BLUETOOTH) {
             return null;
         }
@@ -183,11 +156,6 @@ public class GpsOutputService extends Service {
         return null;
     }
 
-    /**
-     * 从正在显示的界面启动服务。
-     * 属前台操作，不受 Android 12+「后台启动的前台服务不能读取定位」限制，
-     * 因此不做"拿不到定位就停止"的超时判断——GPS 冷启动可能要几十秒到几分钟。
-     */
     public static void startFromUi(Context context, ConnectionMode mode, String deviceMac) {
         Intent intent = new Intent(context, GpsOutputService.class);
         intent.setAction(ACTION_START);
@@ -229,10 +197,6 @@ public class GpsOutputService extends Service {
         }
 
         if (systemRestart) {
-            // START_STICKY：系统回收进程后把服务拉起来，此时没有 Intent。
-            // 按设置里记着的配置原地恢复；并按「后台启动」处理——Android 12+
-            // 后台启动的前台服务读不到定位，服务会推一条「需要手动开始传输」
-            // 的通知让用户点一次，而不是静默空转。
             LogBus.get().log(LogBus.Level.INFO, "发送服务被系统回收，按上次配置自动恢复");
             mode = prefs.getMode();
             deviceMac = prefs.getLastDeviceMac();
@@ -249,8 +213,6 @@ public class GpsOutputService extends Service {
             uiStarted = intent.getBooleanExtra(EXTRA_FROM_UI, false);
         }
 
-        // 必须在前台化之前检查：Android 14+ 缺定位权限就启动 location 型前台服务会抛
-        // SecurityException。调用方（开机广播 / 界面兜底）已先检查过，这里是第二道防线
         String blocked = prerequisiteFailure(this);
         if (blocked != null) {
             BootNotifier.reportBlocked(this, blocked);
@@ -258,10 +220,6 @@ public class GpsOutputService extends Service {
             return START_NOT_STICKY;
         }
 
-        // 幂等：已在按同一配置运行就什么都不做，绝不把正在跑的链路拆掉重来。
-        // 这一层守卫放在服务里（而不是只靠界面不误触发），因为配置的真相在
-        // 服务手上——界面、开机广播、通知动作都可能重复发启动请求，而界面
-        // 切页会重建视图，重建后的分段控件可能误触发一次启动。
         String config = currentConfig();
         if (running && config.equals(runningConfig)) {
             LogBus.get().log(LogBus.Level.INFO, "发送配置未变，忽略重复的启动请求");
@@ -271,7 +229,6 @@ public class GpsOutputService extends Service {
         try {
             goForeground();
         } catch (SecurityException e) {
-            // 个别定制系统即便权限齐全也可能拒绝 location 型前台服务，降级为提示而不是闪退
             LogBus.get().log(LogBus.Level.ERROR, "前台服务启动被拒绝：" + e.getMessage());
             BootNotifier.reportBlocked(this, getString(R.string.boot_reason_location));
             stopSelf();
@@ -287,14 +244,8 @@ public class GpsOutputService extends Service {
             return START_NOT_STICKY;
         }
 
-        // 记住「用户希望它跑」，并安排看门狗。
-        // 服务被系统回收后：START_STICKY 让系统重启它；万一 ROM 拦截了重启，
-        // 看门狗兜底。两者都不依赖用户去打开界面。
         prefs.setServiceWanted(true);
         ServiceWatchdog.schedule(this);
-        // STICKY：进程被杀后系统会带着 null Intent 把它拉回来（见上面的 systemRestart 分支）。
-        // 用户主动停止走的是 stopSelfSafely(true) + stopSelf()，不会被重启，
-        // 所以「默认不自动运行」这条约定依然成立。
         return START_STICKY;
     }
 
@@ -322,7 +273,6 @@ public class GpsOutputService extends Service {
                 failStart(getString(R.string.boot_reason_bluetooth_off));
                 return false;
             }
-            // 开机自启：蓝牙栈可能尚未就绪，等待而非直接放弃
             state.setPhase(TransmitterState.Phase.RUNNING);
             state.setMode(mode);
             state.setConfig(prefs.getServiceName(), prefs.getUuid(), prefs.getRateHz());
@@ -334,7 +284,6 @@ public class GpsOutputService extends Service {
         return startTransmission(adapter);
     }
 
-    /** 启动失败：开机自启时发通知说明原因，用户手动启动时只更新界面状态。 */
     private void failStart(String reason) {
         state.setStatusText(reason + "，无法开始传输");
         LogBus.get().log(LogBus.Level.ERROR, "启动失败：" + reason);
@@ -343,7 +292,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 蓝牙尚未开启时的开机自启等待，最多等 60 秒。 */
     private void waitForBluetooth(final BluetoothAdapter adapter) {
         final java.util.concurrent.ScheduledExecutorService waiter =
                 java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
@@ -371,13 +319,6 @@ public class GpsOutputService extends Service {
         }, 2, 2, java.util.concurrent.TimeUnit.SECONDS);
     }
 
-    /**
-     * 当前链路是按什么配置建的。
-     *
-     * 用来拦住**重复的启动请求**：界面切页会重建视图，重建后的分段控件可能
-     * 误触发一次启动；若这里不比对，就会把正在跑的链路拆掉重来，接收端读到
-     * EOF 后反复断开重连。
-     */
     private String currentConfig() {
         if (prefs.getTransport() == Transport.WIFI) {
             return "WIFI:" + prefs.getWifiPort()
@@ -389,9 +330,6 @@ public class GpsOutputService extends Service {
 
     private boolean startTransmission(BluetoothAdapter adapter) {
         boolean wifi = prefs.getTransport() == Transport.WIFI;
-        // 重复的启动请求（开机自启 + 界面兜底、连点开始等）必须先彻底清理旧流水线：
-        // 否则旧 link 的 server socket 仍在监听并会"抢走"接收端的连接，
-        // 而真正在发送的新流水线手里没有连接——两端都显示已连接，却一个字节都发不出去
         stopExistingPipeline();
 
         state.setPhase(TransmitterState.Phase.RUNNING);
@@ -414,13 +352,8 @@ public class GpsOutputService extends Service {
                 link.write(payload);
             }
         }, generator, enabled, prefs.getStaleMillis());
-        // 新引擎的计数从头开始，统计也归零 —— 否则「已发送语句」会先掉到 0
-        // 再慢慢涨上来，看着像丢了一批数据
         stats.reset();
-        // 速率窗口也要清：留着上一段的样本，新旧混在一起算出来的速率是错的
         fixRateMeter.reset();
-        // 上一次解算的时刻也要清：新会话的第一个解算若与上一段最后那个
-        // 撞在同一毫秒，会被当成重复投递丢掉（去重判据是解算时刻）
         lastFixTimeMillis = 0L;
 
         locationProvider = new LocationProvider(this);
@@ -436,7 +369,6 @@ public class GpsOutputService extends Service {
         return true;
     }
 
-    /** 清理可能存在的旧流水线（链路、定位、调度、重连任务）。可重复调用。 */
     private synchronized void stopExistingPipeline() {
         stopRelink();
         stopDiscovery();
@@ -449,13 +381,9 @@ public class GpsOutputService extends Service {
             locationProvider = null;
         }
         stopScheduler();
-        // 旧链路的对端**不会**随 stop() 回调（有意如此：主动停止不该报「断线」），
-        // 但它们已经不在线了，必须显式清掉。否则切换传输方式后，旧对端会留在
-        // 「连接设备」里和新对端叠在一起——WiFi 1 台 + 蓝牙 1 台就显示成「2 台」。
         state.setPeers(null);
     }
 
-    /** 只建立（或重建）链路，不重置定位与调度——断线重连时复用。 */
     private boolean connectLink(BluetoothAdapter adapter) {
         if (prefs.getTransport() == Transport.WIFI) {
             link = new NetLinkManager(prefs.getWifiPort(), linkListener);
@@ -488,7 +416,6 @@ public class GpsOutputService extends Service {
         return true;
     }
 
-    /** 开启服务发现广播；设置里关掉时不发。 */
     private void startDiscovery() {
         if (!prefs.isDiscoveryEnabled()) {
             return;
@@ -505,10 +432,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /**
-     * 链路断开 / 写失败后的自动重建：5 秒后重新监听或重连，
-     * 定位与发送调度保持运行，服务不再因断线整体退出。
-     */
     private void scheduleRelink() {
         if (!running) {
             return;
@@ -556,15 +479,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /**
-     * 启动发送流水线。
-     *
-     * <p>v2.0.0 起不再定频 tick：定位一到就发（{@link #requestSend()}），
-     * 另有一个 1 秒一次的保活定时器负责「没有新定位时也让链路有数据流动」。
-     *
-     * <p>设置里的「定位请求频率」控制的是向硬件请求定位的间隔
-     * （见 {@link LocationProvider#start}），不再是发帧节奏 —— 发帧节奏由定位本身决定。
-     */
     private void startScheduler() {
         stopScheduler();
         sendExecutor = Executors.newSingleThreadScheduledExecutor();
@@ -588,11 +502,6 @@ public class GpsOutputService extends Service {
         sendScheduled.set(false);
     }
 
-    /**
-     * 请求发送一次。定位一到就调。
-     *
-     * <p>投递到发送执行器（单线程）—— 调用方是主线程，绝不能在这里做 socket 写。
-     */
     private void requestSend() {
         if (!running) {
             return;
@@ -616,11 +525,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /**
-     * 把队列里的解算全部写出去。
-     *
-     * <p>连续多个解算时一个都不能丢 —— 队列先进先出，这里一直取到空为止。
-     */
     private void drainSends() {
         try {
             while (running) {
@@ -639,7 +543,6 @@ public class GpsOutputService extends Service {
                     return;
                 }
                 if (sentences.isEmpty()) {
-                    // 队列空了（或是解算太旧被丢掉）
                     if (!current.hasPending()) {
                         return;
                     }
@@ -650,22 +553,11 @@ public class GpsOutputService extends Service {
                 for (String sentence : sentences) {
                     logSentence(sentence);
                 }
-                // 把引擎的计数同步到对外状态。**必须在这里做**：界面与通知都读
-                // stats，不写的话「已发送语句」永远是 0（原版 v1.4.6 就有这个
-                // 毛病——通知读的是 engine.sentences()，卡片读的是 stats.sentences，
-                // 两个计数器只有前者被更新过）。
                 stats.sentences = current.sentences();
                 stats.bytes = current.bytes();
             }
         } finally {
             sendScheduled.set(false);
-            // 收尾竞态：刚清标志位就来了新解算，而它的请求被并进了本次任务。
-            //
-            // **必须同时要求链路就绪**：链路没连上时 drainSends 会在取队列之前
-            // 就返回，队列里的解算一直还在 —— 若这里无条件再投一次任务，就成了
-            // 「投任务 → 立刻返回 → 再投任务」的死循环，把一个 CPU 核烧掉。
-            // 「开着共享但没连接收端」正是最容易撞上这个场景的时候。
-            // 链路恢复后由保活定时器补投（见 tickKeepalive）。
             TransmitEngine current = engine;
             if (running && current != null && current.hasPending() && isLinkReady()) {
                 requestSend();
@@ -673,25 +565,14 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 链路是否就绪（已连接）。发送的前提。 */
     private boolean isLinkReady() {
         Link currentLink = link;
         return currentLink != null && currentLink.isConnected();
     }
 
-    /**
-     * 保活定时器：没有新定位时也让链路上有数据流动。
-     *
-     * <p>无条件每秒一发。早期设想是「这一秒没有新解算才发」，但事件驱动下
-     * 「这一秒有没有新解算」是竞态（解算正好卡在定时器边界上），无条件发
-     * 既省掉这个竞态，又给接收端一条连续的心跳。
-     */
     private void tickKeepalive() {
         long nowMillis = System.currentTimeMillis();
         long nowElapsed = SystemClock.elapsedRealtimeNanos();
-        // 只有"开机广播在后台启动 + Android 12+"才会拿不到定位（系统禁止后台启动的
-        // 前台服务读定位）。界面启动属前台操作，不受此限制，因此不能超时停掉——
-        // GPS 冷启动可能要几十秒到几分钟，等不到定位就停会误伤正常使用
         boolean bgBlocked = fromBoot && !uiStarted
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         if (bgBlocked && !fixReceived && nowMillis - startedAt > BG_FIX_TIMEOUT_MS) {
@@ -703,7 +584,6 @@ public class GpsOutputService extends Service {
         TransmitEngine current = engine;
         Link currentLink = link;
         if (current == null || currentLink == null || !currentLink.isConnected()) {
-            // 每 30 秒提示一次：失败窗口里能看到「发送端没有客户端」，便于定位
             if (nowMillis - linkNotReadyLoggedAt > 30000L) {
                 linkNotReadyLoggedAt = nowMillis;
                 LogBus.get().log(LogBus.Level.WARN,
@@ -712,9 +592,6 @@ public class GpsOutputService extends Service {
             return;
         }
         linkNotReadyLoggedAt = 0;
-        // 链路刚恢复时，队列里可能还压着断链期间积压的解算：
-        // 趁保活这一拍把它们发出去（太旧的引擎自己会丢）。
-        // 没有这一拍的话，积压的解算要等到下一个新定位才有机会发。
         if (current.hasPending()) {
             requestSend();
         }
@@ -730,11 +607,9 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 写失败：服务端模式清理死连接，客户端模式 5 秒后重建链路。 */
     private void handleWriteFailure(IOException e) {
         LogBus.get().log(LogBus.Level.ERROR, "发送失败：" + e.getMessage());
         if (mode == ConnectionMode.SERVER) {
-            // 服务器模式：清理死连接，accept 循环仍在等待下一次连接
             Link currentLink = link;
             if (currentLink != null) {
                 currentLink.resetConnection();
@@ -748,7 +623,6 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 原始 NMEA 语句按类别记录：卫星语句（GSV/GSA）单独一类，便于日志筛选。 */
     private static void logSentence(String sentence) {
         NmeaLog.sentence(sentence);
     }
@@ -759,27 +633,16 @@ public class GpsOutputService extends Service {
             fixReceived = true;
             LocationProvider provider = locationProvider;
             final NmeaInput full = provider == null ? input : provider.withSatellites(input);
-            // 同一个解算被重复投递（部分 ROM 的常态）不重发，也不占用序号。
-            // 判据是解算时刻：utcMillis 现在装的是 location.getTime()，
-            // 同一个解算重复投递时它是不变的。
             if (full.utcMillis > 0L && full.utcMillis == lastFixTimeMillis) {
                 return;
             }
             lastFixTimeMillis = full.utcMillis;
-            // 序号严格对应「一个新的位置」：接收端靠它判断是不是同一个解算
             full.seq = ++fixSeq;
-            // 实际到达的定位速率：滑块控制的是请求频率，GPS 芯片能给多少是另一回事。
-            //
-            // 喂的是**到达时刻**，不是解算时刻：解算时刻可能来自缓存（网络兜底时
-            // 常常拿到的是几分钟前的位置），拿它算速率会算出一个偏小的数。
-            // 同一个解算被重复投递的情况在上一行已经按解算时刻挡掉了，
-            // 这里不会重复计数。
             fixRateMeter.onFix(System.currentTimeMillis());
             stats.fixRateHz = fixRateMeter.rateHz();
             TransmitEngine current = engine;
             if (current != null) {
                 current.publish(full);
-                // 新解即发：不再等下一个定频 tick，那段 0～1000 ms 的等待是白白延迟
                 requestSend();
             }
 
@@ -794,8 +657,6 @@ public class GpsOutputService extends Service {
             fix.bearingDeg = full.bearingDeg;
             fix.accuracyM = full.accuracyM;
             fix.source = full.source == null ? "" : full.source.wire();
-            // 本次解算的年龄：界面上要能看出「这个位置是多久前测的」，
-            // 否则用户看到的是一份看起来很新鲜的、其实已经旧了的位置
             fix.ageMillis = full.computeAgeMillis(SystemClock.elapsedRealtimeNanos(),
                     System.currentTimeMillis());
             fix.fixAt = System.currentTimeMillis();
@@ -828,7 +689,6 @@ public class GpsOutputService extends Service {
             state.setStatusText(message);
             LogBus.get().log(mapLevel(linkState), linkLabel() + "：" + message);
             if (linkState == Link.State.FAILED) {
-                // 监听建立失败属于致命错误（权限/蓝牙不可用），停止服务
                 stopSelfSafely(false);
                 return;
             }
@@ -839,8 +699,6 @@ public class GpsOutputService extends Service {
         public void onPeerJoined(Peer peer) {
             state.addPeer(peer);
             state.setPendingDevice(null);
-            // 「在线时长」从**第一个**对端接入起算：多对端时后接入的
-            // 不应该把已经跑了一段的时间重置掉
             if (stats.startedAt == 0) {
                 stats.startedAt = System.currentTimeMillis();
             }
@@ -853,12 +711,10 @@ public class GpsOutputService extends Service {
         public void onPeerLeft(Peer peer, String reason) {
             LogBus.get().log(LogBus.Level.WARN, linkLabel() + "已断开：" + reason);
             state.removePeer(peer);
-            // 全部对端都走了才算「本次连接结束」，时长归零
             if (state.peers().isEmpty()) {
                 stats.startedAt = 0L;
             }
             if (mode == ConnectionMode.SERVER && prefs.getTransport() == Transport.BLUETOOTH) {
-                // 蓝牙单对端：清理死连接，accept 循环继续等待下一次连接
                 Link currentLink = link;
                 if (currentLink != null) {
                     currentLink.resetConnection();
@@ -867,7 +723,6 @@ public class GpsOutputService extends Service {
                 state.setStatusText("蓝牙已断开，等待接收端重新连接");
                 refreshNotification();
             } else if (prefs.getTransport() == Transport.WIFI) {
-                // WiFi 多对端：只摘掉走掉的那一个，其余接收端不受影响
                 state.setStatusText(peerCountText());
                 refreshNotification();
             } else {
@@ -906,12 +761,10 @@ public class GpsOutputService extends Service {
         }
     }
 
-    /** 日志前缀：当前传输方式的短名。 */
     private String linkLabel() {
         return prefs.getTransport() == Transport.WIFI ? "WiFi" : "蓝牙";
     }
 
-    /** WiFi 下的状态文案：还在收就报在线台数，全走光了就报等待。 */
     private String peerCountText() {
         int count = state.peers().size();
         return count == 0
@@ -919,7 +772,6 @@ public class GpsOutputService extends Service {
                 : "接收端 " + count + " 台在线";
     }
 
-    // ---------- 通知 ----------
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -979,8 +831,6 @@ public class GpsOutputService extends Service {
             text.append(Formatters.latitude(fix.latitude))
                     .append("　").append(Formatters.longitude(fix.longitude));
         }
-        // 与界面卡片读同一个来源：都读 stats.sentences。
-        // 以前这里直接读 engine.sentences()，于是通知的数字对、卡片永远是 0
         long sent = stats.sentences;
         long started = stats.startedAt;
         text.append("　").append(getString(R.string.notif_stats, sent,
@@ -1008,7 +858,6 @@ public class GpsOutputService extends Service {
                 .build();
     }
 
-    /** Android 12+ 后台启动的服务无法访问定位时，提示用户一键开始。 */
     private void notifyLocationRestricted() {
         NotificationManager manager =
                 (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -1042,13 +891,6 @@ public class GpsOutputService extends Service {
         refreshNotification();
     }
 
-    /**
-     * 停止服务。
-     *
-     * @param userRequested true 表示用户主动停止（按钮 / 通知）——此时才清掉
-     *                      「希望运行」标记并取消看门狗；系统回收导致的销毁传
-     *                      false，标记要留着，看门狗下次才敢把它拉回来
-     */
     private synchronized void stopSelfSafely(boolean userRequested) {
         if (userRequested) {
             prefs.setServiceWanted(false);
@@ -1075,7 +917,6 @@ public class GpsOutputService extends Service {
 
     @Override
     public void onDestroy() {
-        // 系统回收（不是用户停止）：不清「希望运行」标记
         stopSelfSafely(false);
         super.onDestroy();
     }

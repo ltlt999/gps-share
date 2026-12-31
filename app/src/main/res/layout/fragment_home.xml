@@ -15,7 +15,6 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- 顶部标题与状态徽标 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -56,7 +55,6 @@
                     android:textColor="@color/color_primary" />
             </LinearLayout>
 
-            <!-- 主按钮：开机首屏即可见，无需滚动 -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -78,7 +76,6 @@
                 android:text="@string/state_idle"
                 android:textSize="13sp" />
 
-            <!-- 角色 -->
             <TextView
                 style="@style/SectionTitle"
                 android:layout_width="wrap_content"
@@ -120,7 +117,6 @@
                     app:strokeWidth="1dp" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
-            <!-- 传输方式 -->
             <TextView
                 android:id="@+id/transport_title"
                 style="@style/SectionTitle"
@@ -163,7 +159,6 @@
                     app:strokeWidth="1dp" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
-            <!-- 连接方式 -->
             <TextView
                 android:id="@+id/mode_title"
                 style="@style/SectionTitle"
@@ -215,7 +210,6 @@
                 android:text="@string/home_mode_server_hint"
                 android:textSize="12sp" />
 
-            <!-- 服务信息（服务器模式） -->
             <LinearLayout
                 android:id="@+id/service_card"
                 android:layout_width="match_parent"
@@ -273,7 +267,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 设备列表（客户端模式） -->
             <LinearLayout
                 android:id="@+id/device_panel"
                 android:layout_width="match_parent"
@@ -325,7 +318,6 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- 热点服务信息（WiFi 方式） -->
             <LinearLayout
                 android:id="@+id/wifi_card"
                 android:layout_width="match_parent"
@@ -395,7 +387,6 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- 在线接收端（WiFi 方式） -->
             <LinearLayout
                 android:id="@+id/peer_panel"
                 android:layout_width="match_parent"
@@ -428,7 +419,6 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- 模拟位置授权提示 -->
             <LinearLayout
                 android:id="@+id/mock_card"
                 android:layout_width="match_parent"
@@ -454,7 +444,6 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- 发现的发送端 -->
             <LinearLayout
                 android:id="@+id/server_panel"
                 android:layout_width="match_parent"
@@ -487,7 +476,6 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- 手动连接 -->
             <LinearLayout
                 android:id="@+id/manual_panel"
                 android:layout_width="match_parent"
@@ -545,7 +533,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 运行数据 -->
             <TextView
                 style="@style/SectionTitle"
                 android:layout_width="wrap_content"

@@ -2,45 +2,31 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 定位 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- 旧版模拟位置权限：Android 6+ 已是 signature 级，第三方应用声明
-         也不会被授予，但少数 ROM（特别是老 MIUI / EMUI）仍会据此把应用
-         列入「选择模拟位置应用」。现代 AOSP 上是 no-op，所以加上没坏处。
-         lint 要求这种权限只能放在 debug manifest，工具链上白名单放行。 -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION"
         tools:ignore="MockLocation" />
 
-    <!-- WiFi 传输：TCP 服务端与 UDP 服务发现（普通权限，无运行时弹窗） -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 读网络网关地址：接收端拿它当发送端的兜底地址。少了这条，
-         getActiveNetwork()/getLinkProperties() 会抛 SecurityException，
-         兜底逻辑会静默失效（普通权限，无运行时弹窗） -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- 蓝牙：旧版 -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
-    <!-- 蓝牙：Android 12 及以上 -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_CONNECT"
         android:minSdkVersion="31" />
 
-    <!-- 日志导出到系统下载目录（仅 Android 9 及以下需要） -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- 开机自启：开关默认关闭，用户开启后开机才会自动开始传输 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- 前台服务 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_LOCATION"
@@ -52,7 +38,6 @@
         android:name="android.permission.POST_NOTIFICATIONS"
         android:minSdkVersion="33" />
 
-    <!-- 本机 GPS 输出不依赖任何传感器硬件，声明为可选 -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
@@ -82,23 +67,16 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- 接收端：连发送端并把定位注入系统。前台服务类型 dataSync（不读本机定位）。 -->
         <service
             android:name=".service.ReceiveService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- 服务看门狗：定期检查「用户希望服务在跑但它已没了」，把它拉回来。
-             国产 ROM 常直接冻结进程并拦截 START_STICKY 重启，只有 JobScheduler
-             这种系统级调度还能把应用唤醒——没有它，服务一旦被回收就再也不会
-             自己起来，表现为「必须手动打开一次应用」。 -->
         <service
             android:name=".boot.ServiceWatchdog"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- 开机自启：不启用 direct boot，解锁后才接收广播；是否自动传输由设置开关决定。
-             额外监听 QUICKBOOT_POWERON，部分车机与"快速启动"设备投递的是这个 action。 -->
         <receiver
             android:name=".boot.BootReceiver"
             android:directBootAware="false"

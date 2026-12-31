@@ -14,8 +14,6 @@ public class App extends Application {
         super.onCreate();
         TransmitterState.get()
                 .setExecutor(new TransmitterState.MainThreadExecutor(new Handler(Looper.getMainLooper())));
-        // 让系统「模拟位置应用」列表里能选到本应用——单纯装 APK 不会登记，
-        // 必须先调过一次 addTestProvider。
         MockLocationInjector.ensureRegistered(this);
     }
 }

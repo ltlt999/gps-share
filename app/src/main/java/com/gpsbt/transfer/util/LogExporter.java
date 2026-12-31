@@ -18,7 +18,6 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 把内存日志导出为文本文件，返回可读路径。 */
 public final class LogExporter {
 
     private LogExporter() {
@@ -75,7 +74,6 @@ public final class LogExporter {
             try {
                 stream.close();
             } catch (IOException ignored) {
-                // 忽略关闭异常
             }
         }
     }

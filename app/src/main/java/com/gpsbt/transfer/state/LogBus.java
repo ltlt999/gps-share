@@ -9,10 +9,8 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 
-/** 内存日志总线：任意线程写，监听器回调固定在主线程执行（无主线程环境如同步回调）。 */
 public final class LogBus {
 
-    /** SAT 为卫星相关语句（GSV/GSA），与普通信息、其它原始语句分开筛选。 */
     public enum Level { INFO, WARN, ERROR, DATA, SAT }
 
     public static final class Entry {
@@ -43,7 +41,6 @@ public final class LogBus {
     private LogBus() {
     }
 
-    /** 主线程 Handler；无主线程环境（单元测试）返回 null，回调退化为同步执行。 */
     private static Handler createMainHandler() {
         try {
             Looper looper = Looper.getMainLooper();
@@ -75,7 +72,6 @@ public final class LogBus {
         entries.addLast(entry);
         final Handler handler = MAIN;
         for (final Listener listener : snapshotListeners()) {
-            // 监听器多为 UI，统一投递到主线程，避免后台线程日志导致跨线程崩溃
             if (handler != null) {
                 handler.post(new Runnable() {
                     @Override

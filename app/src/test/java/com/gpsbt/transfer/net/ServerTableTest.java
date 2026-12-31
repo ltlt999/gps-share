@@ -41,7 +41,6 @@ public class ServerTableTest {
 
         List<ServerTable.Server> alive = table.snapshot(7000L);
 
-        // 3 秒没再收到信标就认为对方下线
         assertEquals(1, alive.size());
         assertEquals("192.168.43.2", alive.get(0).host);
     }
@@ -76,13 +75,6 @@ public class ServerTableTest {
         assertEquals(0, table.size());
     }
 
-    /**
-     * upsert 在 UDP 接收线程调用、snapshot 在轮询线程调用，两者同时操作
-     * 同一个 LinkedHashMap 会抛 ConcurrentModificationException。
-     *
-     * 并发缺陷没法用单测稳定复现，因此这里直接断言「方法带 synchronized」——
-     * 结构断言不如行为断言漂亮，但它是唯一能确定性锁住这条契约的方式。
-     */
     @Test
     public void mutatingMethodsAreSynchronizedForCrossThreadUse() throws Exception {
         assertTrue(java.lang.reflect.Modifier.isSynchronized(

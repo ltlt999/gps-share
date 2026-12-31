@@ -36,7 +36,6 @@ public class SatelliteAdapter extends RecyclerView.Adapter<SatelliteAdapter.Hold
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         SatelliteRadarView.Sat sat = satellites.get(position);
-        // 星座国旗 + 名称：一眼看出这颗星属于哪个系统
         holder.flag.setImageResource(Constellations.flagResOf(sat.talker));
         holder.constellation.setText(Constellations.nameOf(holder.itemView.getContext(),
                 sat.talker));

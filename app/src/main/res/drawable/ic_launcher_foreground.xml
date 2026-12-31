@@ -4,7 +4,6 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 卫星波纹 -->
     <path
         android:strokeColor="#3D8BFF"
         android:strokeWidth="3"
@@ -15,7 +14,6 @@
         android:strokeWidth="3"
         android:fillColor="#00000000"
         android:pathData="M28,72a26,26 0 0,1 52,0" />
-    <!-- 定位点 -->
     <path
         android:fillColor="#00E5C7"
         android:pathData="M54,34m-9,0a9,9 0 1,0 18,0a9,9 0 1,0 -18,0" />

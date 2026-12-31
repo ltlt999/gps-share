@@ -2,7 +2,6 @@ plugins {
     id 'com.android.application'
 }
 
-// 发布签名：凭据放在 keystore.properties（已 gitignore），缺失时只影响 release 构建
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -37,13 +36,9 @@ android {
 
     buildTypes {
         debug {
-            // 调试包不混淆，便于断点调试
             minifyEnabled false
         }
         release {
-            // 打开混淆与资源压缩：缩小安装包体积，也减少被反编译后暴露的内部实现。
-            // 规则见 proguard-rules.pro —— XML 里引用的自定义 View、
-            // 清单里注册的组件都必须 keep，否则运行即崩。
             minifyEnabled true
             shrinkResources true
             if (keystorePropertiesFile.exists()) {
@@ -61,7 +56,6 @@ android {
     testOptions {
         unitTests.returnDefaultValues = true
         unitTests.all {
-            // 项目路径含中文字符，测试 JVM 必须以 UTF-8 读取 classpath，否则 ClassNotFoundException
             systemProperty 'file.encoding', 'UTF-8'
             jvmArgs '-Dfile.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8'
         }

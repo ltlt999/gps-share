@@ -9,16 +9,8 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 本机 IPv4 地址枚举与热点网卡识别。
- *
- * 应用**无法自己打开带流量共享的热点**（`startLocalOnlyHotspot()` 建的是
- * 不共享流量的本地网络），只能由用户在系统设置里手动打开。因此这里做的是
- * 「热点已经开着，找出它的地址告诉用户」。
- */
 public final class HotspotAddresses {
 
-    /** 一个候选地址。 */
     public static final class Candidate {
         public final String ifName;
         public final String ip;
@@ -32,7 +24,6 @@ public final class HotspotAddresses {
     private HotspotAddresses() {
     }
 
-    /** 枚举本机所有非回环 IPv4 地址。任何异常都退化为空列表。 */
     public static List<Candidate> localIpv4() {
         List<Candidate> result = new ArrayList<>();
         try {
@@ -51,17 +42,10 @@ public final class HotspotAddresses {
                 }
             }
         } catch (SocketException ignored) {
-            // 枚举失败就当作没有可用地址
         }
         return result;
     }
 
-    /**
-     * 从候选里挑出最可能是热点网卡的那个。纯逻辑，便于单测。
-     *
-     * 优先级：网卡名像热点（ap* / softap* / swlan* / wlan1）→ 地址形如
-     * 192.168.x.1 的网关 → 任意非回环地址。都没有则返回 null。
-     */
     public static Candidate pickLikelyHotspot(List<Candidate> candidates) {
         if (candidates == null || candidates.isEmpty()) {
             return null;
